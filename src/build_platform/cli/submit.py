@@ -23,24 +23,76 @@ from build_platform.schemas import WPState
 from build_platform.state import load_config, load_wp_state, update_wp_state
 
 
+_GLOB_CHARS = set("*?[")
+
+
+def in_scope(path: str, patterns: list[str]) -> bool:
+    """True if `path` is covered by a WP's files: exact path, a directory
+    (entry ending in `/`), or a glob (`docs/debt/*.md`)."""
+    for pat in patterns:
+        if path == pat:
+            return True
+        if pat.endswith("/") and path.startswith(pat):
+            return True
+        if _GLOB_CHARS & set(pat) and fnmatch(path, pat):
+            return True
+    return False
+
+
+def _sha(path) -> str | None:
+    import hashlib  # noqa: PLC0415
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    except OSError:
+        return None
+
+
+_STARTED = {WPState.DISPATCHED, WPState.IN_REVIEW, WPState.BLOCKED, WPState.DONE}
+
+
 def scope_check(root_path, wp, declared_changed: list[str],
-                ignore: list[str] | None = None) -> dict:
-    """Compare what changed with what the WP said it would touch."""
+                ignore: list[str] | None = None, others: list | None = None) -> dict:
+    """Compare what changed with what the WP said it would touch.
+
+    A file counts as changed by this WP if it is uncommitted and differs from
+    its content when the WP was dispatched. Changes that sit inside another
+    started WP's files are that package's business (several packages can run in
+    one working tree); they are reported, not refused.
+    """
     if is_git_repo(root_path):
-        before: set[str] = set()
+        before: dict[str, str | None] = {}
+        legacy_before: set[str] = set()
         baseline = root_path / STATE_DIR_NAME / "runs" / wp.id / "baseline.json"
         if baseline.exists():
-            before = set(json.loads(baseline.read_text(encoding="utf-8"))["changed_before"])
-        changed = [f for f in changed_files(root_path)
-                   if not f.startswith(STATE_DIR_NAME + "/") and f not in before]
+            data = json.loads(baseline.read_text(encoding="utf-8"))
+            before = data.get("hashes") or {}
+            legacy_before = set(data.get("changed_before") or [])
+        changed = []
+        for f in changed_files(root_path):
+            if f.startswith(STATE_DIR_NAME + "/") or f in legacy_before:
+                continue
+            if f in before and before[f] == _sha(root_path / f):
+                continue
+            changed.append(f)
         source = "git"
     else:
         changed = list(declared_changed)
         source = "declared"
     changed = [f for f in changed if not any(fnmatch(f, pat) for pat in (ignore or []))]
-    allowed = set(wp.spec_files)
-    outside = sorted(f for f in changed if allowed and f not in allowed)
-    return {"source": source, "changed": sorted(changed), "outside_scope": outside}
+    allowed = list(wp.spec_files)
+    mine, outside, elsewhere = [], [], {}
+    for f in sorted(changed):
+        if not allowed or in_scope(f, allowed):
+            mine.append(f)
+            continue
+        owner = next((o.id for o in (others or [])
+                      if o.id != wp.id and o.state in _STARTED and in_scope(f, o.spec_files)), None)
+        if owner:
+            elsewhere[f] = owner
+        else:
+            outside.append(f)
+    return {"source": source, "changed": mine, "outside_scope": outside,
+            "other_packages": elsewhere}
 
 
 @click.command("submit")
@@ -69,7 +121,8 @@ def submit_cmd(root, wp_id, by, model, files, notes, no_test, test_timeout,
     by = by or wp.executor_persona
     start = time.monotonic()
 
-    scope = scope_check(root_path, wp, list(files), config.project.scope_ignore)
+    scope = scope_check(root_path, wp, list(files), config.project.scope_ignore,
+                        others=list(wps.values()))
     if scope["outside_scope"]:
         if not allow_out_of_scope:
             fail(f"{wp_id} changed files outside its scope: {scope['outside_scope']}. "

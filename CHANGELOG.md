@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.1 — 2026-11-17
+
+Fixes from the first real programme run (13 work packages on the BRAINS programme).
+
+### Fixed
+
+- **Parallel packages no longer collide.** The scope check compares each file with its content at dispatch, and leaves a change inside another started package's files to that package (`other_packages` in the submit result).
+- **Resubmit after rework reports the edited files** instead of an empty list.
+- **The tier-2 brief lists the same gates as `bbp gate status`.** It used to say code review and QA only.
+
+### Added
+
+- `bbp package --from-file plan.yml [--dry-run]`: all-or-nothing batch creation with dependencies by key.
+- `bbp facts add|set|show`: standing facts included in every brief.
+- Briefs carry every finding from earlier review rounds, taken from the ledger; nothing is hand-written under `.brains-build/`.
+- Rework count in `dispatch` and `gate status`, with a warning at three rounds.
+- `--approve-before-start` and `bbp gate approve-start`: a named person's go-ahead before work starts.
+- `--sensitive public` for outward-facing work (adds a named person's approval).
+- Scope entries can be a folder (`docs/debt/`) or a pattern (`docs/*.md`).
+- `bbp edit --append-spec`, `--reason`, `--phase`, `--risk`, `--add-sensitive`.
+- `bbp persona list` marks the agents in the project's profile (`--profile-only`).
+
+### Changed
+
+- `bbp init` writes the profile's workstreams; a workstream is added the first time a package uses it.
+- `bbp package` checks the deliverable and phase, defaults the phase to the project's current phase, and warns about an executor outside the profile.
+
 ## 0.2.0 — 2026-11-17
 
 The platform grows from a build loop into a governed lifecycle with support.

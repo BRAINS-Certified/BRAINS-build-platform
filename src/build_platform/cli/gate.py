@@ -71,7 +71,30 @@ def status_cmd(root, wp_id, as_json):
         mark = {"pass": "PASS", "advisory": "PASS*", "fail": "FAIL", None: "----"}[row["verdict"]]
         who = f" by {row['by']} at {row['at']}" if row["by"] else ""
         lines.append(f"  {mark:5} {row['gate']}{who}")
+    if status["rework_rounds"]:
+        lines.append(f"  sent back {status['rework_rounds']} time(s)"
+                     + (" — consider re-scoping or asking a person to decide"
+                        if status["rework_rounds"] >= gates.REWORK_WARN_AT else ""))
     emit(status, as_json, "\n".join(lines))
+
+
+@gate_group.command("approve-start")
+@click.option("--root", type=click.Path(file_okay=False), default=None)
+@click.option("--wp", "wp_id", required=True)
+@click.option("--by", required=True, help="The person giving the go-ahead: user:<name>.")
+@click.option("--notes", default="")
+@click.option("--json", "as_json", is_flag=True)
+def approve_start_cmd(root, wp_id, by, notes, as_json):
+    """Record a named person's go-ahead for a work package to start."""
+    root_path = resolve_root(root)
+    if wp_id not in load_wp_state(root_path):
+        fail(f"WP {wp_id} not found", as_json)
+    try:
+        rec = gates.record_pre_approval(root_path, wp_id, by=by, notes=notes)
+    except gates.GateError as exc:
+        fail(str(exc), as_json, 2)
+    emit({"ok": True, "wp_id": wp_id, "by": by, "ledger_seq": rec["seq"]}, as_json,
+         f"{wp_id}: go-ahead to start recorded from {by} (ledger #{rec['seq']}).")
 
 
 if __name__ == "__main__":

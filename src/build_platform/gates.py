@@ -37,6 +37,8 @@ SENSITIVE_GATES: dict[str, list[str]] = {
     "ai": ["ai-safety"],
     "ui": ["accessibility"],
     "architecture": ["architecture"],
+    # Outward-facing: public repos, anything sent or published outside the team.
+    "public": ["human-approval"],
 }
 
 PASSING = {"pass", "advisory"}
@@ -79,6 +81,51 @@ def _cycle_start(records: list[dict[str, Any]]) -> int:
     return start
 
 
+def rework_rounds(records: list[dict[str, Any]]) -> int:
+    """How many times the WP has been sent back and dispatched again."""
+    dispatches = sum(1 for r in records
+                     if r["kind"] == "wp.state" and r["data"].get("to") == "dispatched")
+    return max(0, dispatches - 1)
+
+
+REWORK_WARN_AT = 3
+
+
+def prior_findings(project_root: Path, wp_id: str) -> list[dict[str, Any]]:
+    """Findings from every earlier failed or advisory verdict, oldest first.
+
+    Goes into the next brief so the executor and the reviewers do not have to
+    rediscover what earlier rounds already found.
+    """
+    out: list[dict[str, Any]] = []
+    rnd = 0
+    for rec in ledger.records_for_wp(project_root, wp_id):
+        if rec["kind"] == "wp.state" and rec["data"].get("to") == "dispatched":
+            rnd += 1
+        elif rec["kind"] == "gate.verdict" and rec["data"].get("findings") \
+                and rec["data"].get("verdict") in ("fail", "advisory"):
+            out.append({"round": rnd, "gate": rec["data"]["gate"],
+                        "verdict": rec["data"]["verdict"], "by": rec["actor"],
+                        "findings": rec["data"]["findings"]})
+    return out
+
+
+def pre_approval(project_root: Path, wp_id: str) -> dict[str, Any] | None:
+    """Latest recorded go-ahead to start the WP, if any."""
+    found = None
+    for rec in ledger.records_for_wp(project_root, wp_id):
+        if rec["kind"] == "approval.start":
+            found = rec
+    return found
+
+
+def record_pre_approval(project_root: Path, wp_id: str, *, by: str, notes: str = "") -> dict[str, Any]:
+    if not by.startswith("user:"):
+        raise GateError("Approval to start must come from a person: use --by user:<name>.")
+    return ledger.append(project_root, "approval.start", actor=by, wp_id=wp_id,
+                         data={"notes": notes})
+
+
 def gate_status(project_root: Path, wp: WorkPackage, config: Config) -> dict[str, Any]:
     """Current verdict per required gate, plus what is still outstanding."""
     records = ledger.records_for_wp(project_root, wp.id)
@@ -115,6 +162,7 @@ def gate_status(project_root: Path, wp: WorkPackage, config: Config) -> dict[str
         "missing": missing,
         "failed": failed,
         "satisfied": not missing and not failed,
+        "rework_rounds": rework_rounds(records),
         "overrides": [{"seq": o["seq"], "by": o["actor"], "at": o["at"],
                        "reason": o["data"].get("reason")} for o in overrides],
     }

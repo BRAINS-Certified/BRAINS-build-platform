@@ -223,7 +223,7 @@ def load_wp_state(project_root: Path) -> dict[str, WorkPackage]:
 _EDITABLE_FIELDS = {
     "title", "workstream", "deliverable_id", "tier", "executor_persona",
     "spec", "spec_files", "acceptance", "depends_on", "consult", "autonomy",
-    "risk", "sensitive", "phase", "gates",
+    "risk", "sensitive", "phase", "gates", "approve_before_start",
 }
 
 

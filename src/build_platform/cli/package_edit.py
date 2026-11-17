@@ -52,7 +52,16 @@ def _set_list(current: list[str], add: tuple[str, ...], remove: tuple[str, ...])
               help="New deliverable_id.")
 @click.option("--tier", type=click.Choice(["1", "2"]), default=None)
 @click.option("--executor", "executor_persona", default=None)
-@click.option("--spec", default=None)
+@click.option("--spec", default=None, help="Replace the spec.")
+@click.option("--append-spec", default=None,
+              help="Add text to the end of the spec (for carried findings or a narrowed scope).")
+@click.option("--phase", default=None)
+@click.option("--risk", type=click.Choice(["low", "medium", "high"]), default=None)
+@click.option("--add-sensitive", "add_sensitive", multiple=True)
+@click.option("--remove-sensitive", "remove_sensitive", multiple=True)
+@click.option("--approve-before-start/--no-approve-before-start", "approve_before_start",
+              default=None)
+@click.option("--reason", default="", help="Why the change is being made. Recorded in the ledger.")
 # List fields — add/remove pairs (repeatable)
 @click.option("--add-file", "add_files", multiple=True)
 @click.option("--remove-file", "remove_files", multiple=True)
@@ -67,7 +76,8 @@ def _set_list(current: list[str], add: tuple[str, ...], remove: tuple[str, ...])
 @click.option("--by", default="user", help="Who's making the edit. Recorded in history.")
 @click.option("--json", "as_json", is_flag=True)
 def edit_cmd(root, wp_id, title, workstream, deliverable_id, tier,
-             executor_persona, spec,
+             executor_persona, spec, append_spec, phase, risk, add_sensitive,
+             remove_sensitive, approve_before_start, reason,
              add_files, remove_files,
              add_acceptance, remove_acceptance,
              add_deps, remove_deps,
@@ -102,7 +112,34 @@ def edit_cmd(root, wp_id, title, workstream, deliverable_id, tier,
         diffs.append(f"executor_persona: {wp.executor_persona!r} -> {executor_persona!r}")
     if spec is not None and spec != wp.spec:
         updates["spec"] = spec
-        diffs.append("spec: updated")
+        diffs.append("spec: replaced")
+    if append_spec:
+        if spec is not None:
+            _err("Use --spec or --append-spec, not both.", as_json, 2)
+        updates["spec"] = wp.spec.rstrip() + "\n\n" + append_spec.strip()
+        diffs.append(f"spec: appended {len(append_spec.strip())} characters")
+    if phase is not None and phase != wp.phase:
+        from build_platform import lifecycle  # noqa: PLC0415
+        if phase not in lifecycle.PHASES:
+            _err(f"Unknown phase '{phase}'. Phases: {', '.join(lifecycle.PHASES)}.", as_json, 2)
+        updates["phase"] = phase
+        diffs.append(f"phase: {wp.phase} -> {phase}")
+    if risk is not None and risk != wp.risk:
+        updates["risk"] = risk
+        diffs.append(f"risk: {wp.risk} -> {risk}")
+    if add_sensitive or remove_sensitive:
+        from build_platform import gates as _gates  # noqa: PLC0415
+        bad = [t for t in add_sensitive if t not in _gates.SENSITIVE_GATES]
+        if bad:
+            _err(f"Unknown sensitive tag(s) {bad}. Tags: {sorted(_gates.SENSITIVE_GATES)}.",
+                 as_json, 2)
+        new_tags = _set_list(wp.sensitive, add_sensitive, remove_sensitive)
+        if new_tags != wp.sensitive:
+            updates["sensitive"] = new_tags
+            diffs.append(f"sensitive: {wp.sensitive} -> {new_tags}")
+    if approve_before_start is not None and approve_before_start != wp.approve_before_start:
+        updates["approve_before_start"] = approve_before_start
+        diffs.append(f"approve_before_start: {approve_before_start}")
 
     if add_files or remove_files:
         new_files = _set_list(wp.spec_files, add_files, remove_files)
@@ -147,7 +184,7 @@ def edit_cmd(root, wp_id, title, workstream, deliverable_id, tier,
         _err(f"No editable changes provided for {wp_id}.", as_json, 1)
 
     start = time.monotonic()
-    event = "edit: " + "; ".join(diffs)
+    event = "edit: " + "; ".join(diffs) + (f" (reason: {reason})" if reason else "")
     updated = update_work_package_fields(root_path, wp_id, updates, by=by, event=event)
 
     # Audit entry so the edit is reconstructable from audit/ alone (Finding #10).

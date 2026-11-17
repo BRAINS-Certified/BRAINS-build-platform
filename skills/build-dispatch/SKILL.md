@@ -34,8 +34,9 @@ bbp submit --root . --wp WP-XXXX --model <model the executor ran on> --json
 
 Checks the change stayed inside the package's files, runs the project's tests, and moves the package to `in_review`.
 
-- **Out-of-scope files (exit 4):** revert them, or add them with `bbp edit --wp WP-XXXX --file <path>` if they belong. `--allow-out-of-scope` exists but is an override; use it only on the user's say-so.
+- **Out-of-scope files (exit 4):** revert them, or add them with `bbp edit --wp WP-XXXX --add-file <path>` if they belong. `--allow-out-of-scope` exists but is an override; use it only on the user's say-so.
 - **Tests failed (exit 5):** the package is `blocked`. Show the user the output.
+- **Several packages at once:** packages with no dependency on each other can run in the same folder. A change inside another started package's files is listed under `other_packages` and left to that package; only files no package owns are refused. Check the exit code, not only the printed text.
 
 ## 4. Review
 
@@ -55,7 +56,13 @@ Spawn the reviewer for each gate in `required_gates`. Each reviewer records its 
 
 Order: code review (or orchestrator review) first; then QA, security, privacy, accessibility and AI reviews in parallel in one message.
 
-**A `fail` verdict:** write the findings to `.brains-build/runs/WP-XXXX/review.md`, send the package back with `bbp transition --wp WP-XXXX --to defined --by build-pmo-lead --reason "<gate> failed"`, and dispatch again. The executor's next brief includes the findings, and earlier verdicts no longer count.
+**Which verdict:** `pass` = nothing to fix. `advisory` = passes, with findings that may be left or carried into a later package. `fail` = at least one finding must be fixed in this package. A reviewer who writes "must fix" records `fail`, not `advisory`. To carry an advisory finding forward: `bbp edit --wp <later WP> --append-spec "Carried from WP-XXXX: <finding>" --reason "<why>"`.
+
+**A `fail` verdict:** send the package back with `bbp transition --wp WP-XXXX --to defined --by build-pmo-lead --reason "<gate> failed"`, and dispatch again. Do not write anything under `.brains-build/` by hand: the next brief pulls every earlier finding from the ledger, for the executor and the reviewers alike. Earlier verdicts no longer count.
+
+**A package that keeps coming back:** `dispatch` and `bbp gate status` show how many times it has been sent back and warn at three. Stop and check the spec before another round: is it asking for something that is still true and still needed? Narrow it with `bbp edit --wp WP-XXXX --spec "<new>" --reason "<why>"`, split it, or ask the user.
+
+**Approval before the work starts:** a package created with `--approve-before-start` cannot be dispatched (exit 6) until the user agrees in this conversation and you record it: `bbp gate approve-start --wp WP-XXXX --by user:<name> --notes "<what they agreed to>"`.
 
 **`human-approval`:** summarise for the user what changed, what each reviewer found, and the risk. Only when they approve in this conversation:
 

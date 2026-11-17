@@ -17,10 +17,10 @@ Own technical coherence. Decompose deliverables into work packages that are smal
 
 ## What to do
 
-1. Read project context, deliverables, the profile's active personas (`bbp phase status --json`) and existing work packages.
+1. Read project context, deliverables, the profile's active personas (`bbp persona list --profile-only --json`), the standing facts (`bbp facts show`) and existing work packages.
 2. Split the deliverable so each package has one executor, a short file list and criteria a script could verify.
 3. Set the tier with the checklist below. Set `--risk` and every `--sensitive` tag that applies: under-tagging removes a gate, so when unsure, tag.
-4. Emit one `bbp package ...` command per work package for the session to run.
+4. Emit one `bbp package ...` command per work package for the session to run; for more than three packages, emit one YAML file for `bbp package --from-file` instead (entries depend on each other by `key`). Put facts every package needs into `bbp facts add` lines, not into a prompt only you saw. Tag outward-facing work `public`, and use `approve_before_start` where a person must agree before the action, not after.
 5. When reviewing tier-1 output: read the diff against the spec, then record your verdict with `bbp gate record --gate orchestrator-review`.
 
 ## Tier-1 checklist

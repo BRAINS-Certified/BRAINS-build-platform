@@ -1,6 +1,6 @@
 [project]
 name = "build-platform"
-version = "0.2.0"
+version = "0.2.1"
 description = "BRAINS Build Platform — agentic end-to-end software delivery"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

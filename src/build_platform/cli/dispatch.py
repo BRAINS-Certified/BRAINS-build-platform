@@ -20,7 +20,7 @@ from build_platform.dispatcher import (
     prepare_tier2_brief,
 )
 from build_platform import gates as _gates
-from build_platform.git_utils import changed_files
+from build_platform.git_utils import changed_file_hashes
 from build_platform.ollama_client import OllamaClient, OllamaError
 from build_platform.paths import find_brains_build_root
 from build_platform.render_dashboard import render_dashboard
@@ -45,13 +45,28 @@ def dispatch_cmd(root, wp_id, as_json):
     if unmet:
         _err(f"WP {wp_id} blocked by unmet deps: {unmet}", as_json, 1)
 
+    if wp.approve_before_start and not _gates.pre_approval(root_path, wp_id):
+        _err(f"WP {wp_id} needs a named person's go-ahead before it starts. Record it with: "
+             f"bbp gate approve-start --wp {wp_id} --by user:<name>", as_json, 6)
+
     start = time.monotonic()
     required = _gates.required_gates(wp, config)
+    from build_platform import ledger as _ledger  # noqa: PLC0415
+    # Dispatches already in the ledger = rounds of rework once this one starts.
+    rounds = sum(1 for r in _ledger.records_for_wp(root_path, wp_id)
+                 if r["kind"] == "wp.state" and r["data"].get("to") == "dispatched")
+    rework_warning = []
+    if rounds >= _gates.REWORK_WARN_AT:
+        rework_warning.append(
+            f"{wp_id} has been sent back {rounds} times. Before another round, check whether "
+            "the spec is wrong or too wide: narrow it with `bbp edit --spec/--append-spec "
+            "--reason`, split the package, or ask a person to decide.")
     # Remember what was already uncommitted, so submit only judges this WP's changes.
     runs_dir = root_path / ".brains-build" / "runs" / wp_id
     runs_dir.mkdir(parents=True, exist_ok=True)
     (runs_dir / "baseline.json").write_text(
-        json.dumps({"changed_before": changed_files(root_path)}), encoding="utf-8")
+        json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "hashes": changed_file_hashes(root_path)}), encoding="utf-8")
 
     if wp.tier == WPTier.ONE and config.tier1.engine == "subagent":
         persona = config.tier1.persona
@@ -107,7 +122,7 @@ def dispatch_cmd(root, wp_id, as_json):
                           "next": "review and apply"}
     else:
         prepare_brief(root_path, wp, required_gates=required)
-        brief_path = prepare_tier2_brief(root_path, wp)
+        brief_path = prepare_tier2_brief(root_path, wp, required_gates=required)
 
         # Finding #9: tier-2 dispatch requires the persona's subagent
         # definition to be installed at ~/.claude/agents/build/<persona>.md
@@ -145,6 +160,8 @@ def dispatch_cmd(root, wp_id, as_json):
                           "warnings": warnings,
                           "next": f"Spawn {wp.executor_persona} subagent with this brief"}
 
+    result_payload["warnings"] = [*result_payload.get("warnings", []), *rework_warning]
+    result_payload["rework_rounds"] = rounds
     render_dashboard(root_path)
     click.echo(json.dumps(result_payload) if as_json else _human(result_payload))
 

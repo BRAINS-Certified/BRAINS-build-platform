@@ -274,11 +274,30 @@ def prepare_brief(project_root: Path, wp: WorkPackage, *, required_gates: list[s
     project = load_project(project_root)
     tier = int(wp.tier.value)
     persona = persona or wp.executor_persona
-    review_path = runs / "review.md"
+    from build_platform import gates as _gates  # noqa: PLC0415
+    from build_platform import ledger as _ledger  # noqa: PLC0415
+
     feedback = ""
+    earlier = _gates.prior_findings(project_root, wp.id)
+    rounds = _gates.rework_rounds(_ledger.records_for_wp(project_root, wp.id)) + (1 if earlier else 0)
+    if earlier:
+        lines = [f"\n## Findings from earlier review rounds (this is rework round {rounds})",
+                 "Fix every `fail` finding. Reviewers: these were already found; check they "
+                 "are fixed, then look for what is new.\n"]
+        for item in earlier:
+            lines.append(f"**Round {item['round']} · {item['gate']} · {item['verdict']} "
+                         f"· {item['by']}**")
+            lines += [f"- {f}" for f in item["findings"]]
+        feedback += "\n".join(lines) + "\n"
+    review_path = runs / "review.md"
     if review_path.exists():
-        feedback = ("\n## Reviewer feedback from the last attempt\n"
-                    + review_path.read_text(encoding="utf-8").strip() + "\n")
+        feedback += ("\n## Reviewer notes from the last attempt\n"
+                     + review_path.read_text(encoding="utf-8").strip() + "\n")
+    facts = ""
+    facts_path = state_dir(project_root) / "facts.md"
+    if facts_path.exists() and facts_path.read_text(encoding="utf-8").strip():
+        facts = ("\n## Standing facts (true for every package in this project)\n"
+                 + facts_path.read_text(encoding="utf-8").strip() + "\n")
     gates_line = ", ".join(required_gates) if required_gates else "code-review, qa"
     brief = f"""\
 # Dispatch brief — {wp.id}
@@ -293,7 +312,7 @@ def prepare_brief(project_root: Path, wp: WorkPackage, *, required_gates: list[s
 - Mission: {project.mission}
 - Stack: {", ".join(project.stack)}
 - Constraints: {", ".join(project.constraints) or "_None_"}
-
+{facts}
 ## Work package
 **Title:** {wp.title}
 
@@ -303,7 +322,7 @@ def prepare_brief(project_root: Path, wp: WorkPackage, *, required_gates: list[s
 **Acceptance criteria:**
 {chr(10).join(f"- {a}" for a in wp.acceptance)}
 
-**Files in scope (touch only these):**
+**Files in scope (touch only these; an entry ending in `/` is a whole folder, `*` is a pattern):**
 {chr(10).join(f"- {f}" for f in wp.spec_files) or "- _not listed: ask before widening_"}
 
 **Consult personas:** {", ".join(wp.consult) or "_None_"}
@@ -318,15 +337,23 @@ def prepare_brief(project_root: Path, wp: WorkPackage, *, required_gates: list[s
    handoff notes for the reviewers.
 6. You do not review or approve your own work. The session records your submission
    and the gate verdicts.
+7. Files under `.brains-build/` are written by the tool as work moves; changes there
+   are expected and not yours. Other packages may be running in this folder at the
+   same time: leave their files alone.
 """
     path = runs / "brief.md"
     path.write_text(brief, encoding="utf-8")
     return path
 
 
-def prepare_tier2_brief(project_root: Path, wp: WorkPackage) -> Path:
+def prepare_tier2_brief(project_root: Path, wp: WorkPackage, *,
+                        required_gates: list[str] | None = None) -> Path:
     """Back-compatible name: writes the brief and also the v0.1 filename."""
-    path = prepare_brief(project_root, wp)
+    if required_gates is None:
+        from build_platform import gates as _gates  # noqa: PLC0415
+        from build_platform.state import load_config  # noqa: PLC0415
+        required_gates = _gates.required_gates(wp, load_config(project_root))
+    path = prepare_brief(project_root, wp, required_gates=required_gates)
     legacy = path.with_name("tier2-brief.md")
     legacy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     return legacy

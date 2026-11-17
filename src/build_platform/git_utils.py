@@ -58,6 +58,20 @@ def changed_files(project_root: Path) -> list[str]:
     return out
 
 
+def changed_file_hashes(project_root: Path) -> dict[str, str | None]:
+    """Uncommitted paths with the SHA-256 of their current content (None if gone)."""
+    import hashlib
+
+    out: dict[str, str | None] = {}
+    for rel in changed_files(project_root):
+        target = project_root / rel
+        try:
+            out[rel] = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() else None
+        except OSError:
+            out[rel] = None
+    return out
+
+
 def head_commit(project_root: Path) -> str | None:
     if not is_git_repo(project_root):
         return None

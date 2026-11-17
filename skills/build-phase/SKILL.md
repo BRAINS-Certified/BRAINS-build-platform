@@ -32,7 +32,7 @@ Phase work that changes files is packaged like any other work: `bbp package ... 
 
 The project phase is where the project **as a whole** stands: it moves only when the least-advanced in-scope deliverable is ready. It does not stop other work. Each work package carries its own `--phase`:
 
-- Maintenance, clean-up and already-defined work can be packaged and run in any project phase. Tag it with the phase the work itself belongs to (usually `--phase build`).
+- Maintenance, clean-up and already-defined work can be packaged and run in any project phase. Tag it with the phase the work itself belongs to (usually `--phase build`); without the flag a package takes the project's current phase.
 - A deliverable that is still undefined gets Discover or Define work packages only, until its definition is recorded as a decision.
 
 This is normal for a programme. Gates apply to every work package whatever the project phase.

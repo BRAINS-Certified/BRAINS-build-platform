@@ -24,6 +24,13 @@ from build_platform.state import (
     save_workstreams,
 )
 
+WORKSTREAM_OWNERS = {
+    "product": "build-product-owner", "growth": "build-growth-sme", "data": "build-data-sme",
+    "ai": "build-ai-sme", "reliability": "build-sre-sme", "privacy": "build-privacy-legal-sme",
+    "governance": "build-governance-lead", "docs": "build-docs-sme",
+    "support": "build-support-lead",
+}
+
 DEFAULT_WORKSTREAMS = [
     Workstream(id="backend", owner_persona="build-backend-sme",
                review_persona="build-dev-orchestrator",
@@ -104,8 +111,14 @@ def init_cmd(root, name, mission, stack, constraints, deliverables, profile, tie
     )
     save_project(root_path, project)
     save_deliverables(root_path, parsed_deliverables)
-    save_workstreams(root_path, DEFAULT_WORKSTREAMS)
     prof = lifecycle.profile(profile)
+    known = {w.id: w for w in DEFAULT_WORKSTREAMS}
+    save_workstreams(root_path, [
+        known.get(ws) or Workstream(
+            id=ws, owner_persona=WORKSTREAM_OWNERS.get(ws, "build-dev-orchestrator"),
+            review_persona="build-dev-orchestrator", description=ws.capitalize())
+        for ws in (prof.get("workstreams") or list(known))
+    ])
     save_config(root_path, Config(
         project=ProjectConfig(test_command=test_command),
         profile=profile,

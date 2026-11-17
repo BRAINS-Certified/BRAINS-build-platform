@@ -61,6 +61,8 @@ class WorkPackage(BaseModel):
     phase: str = "build"
     # Extra gates to require on top of the ones policy derives.
     gates: list[str] = Field(default_factory=list)
+    # A named person must record a go-ahead before this WP can be dispatched.
+    approve_before_start: bool = False
     created_by: str
     created_at: str  # ISO-8601
     history: list[WPHistoryEvent] = Field(default_factory=list)

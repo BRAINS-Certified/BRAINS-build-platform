@@ -918,3 +918,16 @@ Closes a work package. Exit 6 while gates are outstanding. `--override` needs `-
 ### Environment
 
 `BBP_ACTOR` sets the actor recorded for commands that have no `--by`.
+
+## Added in 0.2.1
+
+| Command | What it does |
+|---|---|
+| `bbp package --from-file plan.yml [--dry-run]` | Create many packages at once. Every entry is checked first; nothing is written if any entry is wrong. Entries reference each other with `key` in `depends_on` |
+| `bbp facts add "<text>"` / `set --file` / `show` | Standing facts included in every brief. Each change is in the ledger |
+| `bbp gate approve-start --wp WP --by user:<name>` | Go-ahead for a package created with `--approve-before-start` |
+| `bbp edit --wp WP --append-spec "<text>" --reason "<why>"` | Add to a spec without retyping it; also `--phase`, `--risk`, `--add-sensitive`, `--remove-sensitive` |
+| `bbp persona list --profile-only` | Agents in the project's profile |
+
+`bbp submit` result: `scope.changed` (this package's files), `scope.outside_scope` (refused, exit 4), `scope.other_packages` (files owned by another started package).
+`bbp dispatch` and `bbp gate status` results include `rework_rounds`.
