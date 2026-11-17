@@ -4,7 +4,9 @@ Uses real tmp_path git repos + real diffs (no subprocess mocks) so the
 git apply --check / apply path is exercised honestly.
 """
 import json
+import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 from click.testing import CliRunner
@@ -155,7 +157,7 @@ def test_apply_refuses_when_no_diff(tmp_path: Path):
 
 def test_apply_failing_tests_blocks_wp(tmp_path: Path):
     # Configure a test_command that always fails (cross-platform: 'python -c "import sys; sys.exit(1)"')
-    _setup_project(tmp_path, test_command='python -c "import sys; sys.exit(1)"')
+    _setup_project(tmp_path, test_command=f'{shlex.quote(sys.executable)} -c "import sys; sys.exit(1)"')
     _write_proposed(tmp_path, "WP-0001", GOOD_DIFF)
     _set_dispatched(tmp_path, "WP-0001")
 
@@ -171,7 +173,7 @@ def test_apply_failing_tests_blocks_wp(tmp_path: Path):
 
 
 def test_apply_passing_tests_succeeds(tmp_path: Path):
-    _setup_project(tmp_path, test_command='python -c "print(\'ok\')"')
+    _setup_project(tmp_path, test_command=f'{shlex.quote(sys.executable)} -c "print(1)"')
     _write_proposed(tmp_path, "WP-0001", GOOD_DIFF)
     _set_dispatched(tmp_path, "WP-0001")
 
