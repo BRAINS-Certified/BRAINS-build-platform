@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import click
-import yaml
+from ruamel.yaml import YAML
 
 from build_platform import gates as _gates
 from build_platform import lifecycle
@@ -125,7 +125,7 @@ def _fail(msg: str, as_json: bool, **extra) -> None:
 
 
 def _from_file(root_path: Path, path: Path, dry_run: bool, as_json: bool) -> None:
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    raw = YAML(typ="safe").load(path.read_text(encoding="utf-8")) or []
     entries = raw.get("packages") if isinstance(raw, dict) else raw
     if not isinstance(entries, list) or not entries:
         _fail("The file must hold a list of packages (or `packages: [...]`).", as_json)
