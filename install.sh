@@ -73,4 +73,5 @@ fi
 
 echo
 echo "Next: open Claude Code in a project folder and run /build-init."
-echo "Open Claude Code sessions pick up the new skills and agents when restarted."
+echo "Open Claude Code sessions usually pick up the new skills and agents by themselves;"
+echo "restart a session only if /build-phase or the new agents are not listed."

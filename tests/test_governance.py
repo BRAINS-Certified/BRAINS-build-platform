@@ -434,3 +434,13 @@ def test_scope_check_ignores_test_run_leftovers(tmp_path):
     r = runner.invoke(submit_cmd, ["--root", str(tmp_path), "--wp", wp, "--json"])
     assert r.exit_code == 0, r.output
     assert json.loads(r.output)["scope"]["changed"] == ["app.py"]
+
+
+def test_status_shows_phase_profile_and_deliverables_before_any_work(tmp_path):
+    runner = _init(tmp_path, "--profile", "saas")
+    payload = json.loads(runner.invoke(status_cmd, ["--root", str(tmp_path), "--json"]).output)
+    assert payload["phase"] == "discover" and payload["profile"] == "saas"
+    assert payload["deliverables"] == [
+        {"id": "D-a", "title": "Title", "state": "not_started", "work_packages": 0, "done": 0}]
+    text = runner.invoke(status_cmd, ["--root", str(tmp_path)]).output
+    assert "Phase: discover" in text and "D-a" in text

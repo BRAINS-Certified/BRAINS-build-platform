@@ -54,10 +54,33 @@ def status_cmd(root, wp, show_next, as_json):
         "total_wps": len(wps),
         "by_state": {k.value: v for k, v in counts.items()},
     }
+    # Phase, profile and deliverables: the picture even before any work is packaged.
+    try:
+        from build_platform import lifecycle  # noqa: PLC0415
+        from build_platform.state import load_config, load_deliverables  # noqa: PLC0415
+        config = load_config(root_path)
+        rows = []
+        for d in load_deliverables(root_path):
+            mine = [w for w in wps if w.deliverable_id == d.id]
+            rows.append({"id": d.id, "title": d.title, "state": d.state,
+                         "work_packages": len(mine),
+                         "done": sum(1 for w in mine if w.state.value == "done")})
+        payload.update({
+            "phase": lifecycle.current_phase(root_path), "profile": config.profile,
+            "gates_enforced": config.governance.enforce_gates, "deliverables": rows,
+        })
+    except Exception:  # noqa: BLE001 - status must still answer on a damaged project
+        pass
     if as_json:
         click.echo(json.dumps(payload))
     else:
         click.echo(f"Project: {project.name}")
+        if "phase" in payload:
+            click.echo(f"Phase: {payload['phase']} · profile: {payload['profile']} · gates "
+                       f"{'enforced' if payload['gates_enforced'] else 'advisory'}")
+            click.echo("Deliverables:")
+            for d in payload["deliverables"]:
+                click.echo(f"  {d['id']}  {d['done']}/{d['work_packages']} done  {d['title']}")
         click.echo(f"Total WPs: {len(wps)}")
         for state, n in counts.items():
             click.echo(f"  {state.value}: {n}")
