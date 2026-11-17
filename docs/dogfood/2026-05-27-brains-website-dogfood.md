@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-27
 **Operator:** Claude (running the dogfood loop)
-**Target:** `shard-BRAINS/brains-website` — BRAINS Infiniti website prototype (static HTML + inline React + Babel + Railway). Cloned to `c:\brains-website-dogfood\`.
+**Target:** `BRAINS-Certified/brains-website` — BRAINS Infiniti website prototype (static HTML + inline React + Babel + Railway). Cloned to `c:\brains-website-dogfood\`.
 
 ## Why this dogfood
 
@@ -10,7 +10,7 @@ The 2026-05-26 meta-dogfood ran the platform on itself. This run is the third-pa
 
 ## What ran end-to-end
 
-1. **Clone target.** `gh repo clone shard-BRAINS/brains-website c:\brains-website-dogfood`.
+1. **Clone target.** `gh repo clone BRAINS-Certified/brains-website c:\brains-website-dogfood`.
 2. **`/build-init`** with stack = html/jsx/react/babel/railway, real BRAINS constraints (brand-compliant, accessibility-first, no build step), 1 deliverable `D-brand` (brand-color compliance + canonical sign-off).
 3. **`/build-package`** × 2 — WP-0001 tier-2 audit (10 files in scope across components/ + prototypes/), WP-0002 tier-2 footer add (10 prototype HTML files).
 4. **`/build-dispatch` WP-0001** → emitted tier-2 brief at `runs/WP-0001/tier2-brief.md`, no warnings (persona installed).
@@ -18,7 +18,7 @@ The 2026-05-26 meta-dogfood ran the platform on itself. This run is the third-pa
 6. **Orchestrator** persisted findings to `runs/WP-0001/findings.md`, transitioned WP-0001 through `in_review` → `done` with QA verification recorded.
 7. **`/build-package_edit` WP-0002** — refined spec based on audit (use existing `#b88313` token instead of brand-spec'd `#D99518` to avoid divergence).
 8. **`/build-package` WP-0003** — created the audit's recommended follow-up (audit `#f5c14e` callsites against light surfaces).
-9. **`/build-mirror init` + `push --dry-run` + `push`** to `shard-BRAINS/brains-website` (private). All 3 WPs landed as live GitHub issues; WP-0001 auto-closed because its state is `done`.
+9. **`/build-mirror init` + `push --dry-run` + `push`** to `BRAINS-Certified/brains-website` (private). All 3 WPs landed as live GitHub issues; WP-0001 auto-closed because its state is `done`.
 
 End-to-end wall time: ~10 minutes. Token usage: 1 leadership-tier subagent dispatch + the orchestrator's coordination.
 
@@ -56,7 +56,7 @@ Option 1 is simplest and matches what already happens: the subagent's "Result bl
 
 ### Finding #13 — Brand-doc vs source-code token divergence (important, but a product finding, not a platform finding)
 
-**Where:** target codebase (`shard-BRAINS/brains-website`) vs. BRAINS brand standards.
+**Where:** target codebase (`BRAINS-Certified/brains-website`) vs. BRAINS brand standards.
 
 **Detail:**
 
@@ -84,7 +84,7 @@ Option 1 is simplest and matches what already happens: the subagent's "Result bl
 
 ### Finding #15 — Private-repo mirror push works correctly (positive validation, not a bug)
 
-**What was tested:** mirror push to a private repo (`shard-BRAINS/brains-website` is private). All 15 labels seeded; 3 issues created; WP-0001's `done` state correctly closed the issue immediately on creation.
+**What was tested:** mirror push to a private repo (`BRAINS-Certified/brains-website` is private). All 15 labels seeded; 3 issues created; WP-0001's `done` state correctly closed the issue immediately on creation.
 
 **No friction surfaced.** The mirror code is repo-visibility-agnostic, as it should be.
 

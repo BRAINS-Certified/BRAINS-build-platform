@@ -9,13 +9,13 @@ Custom personas live as subagent definition files at `.brains-build/personas/<id
 
 ## Register a new persona
 
-```powershell
-python -m build_platform.cli.persona register `
-  --root . `
-  --id build-data-sme `
-  --tier executor `
-  --description "Data engineering SME for pipelines, schemas, and data tests" `
-  --mission "Execute tier-2 data work packages — implement pipelines, schemas, and data tests per the WP brief." `
+```bash
+bbp persona register \
+  --root . \
+  --id build-data-sme \
+  --tier executor \
+  --description "Data engineering SME for pipelines, schemas, and data tests" \
+  --mission "Execute tier-2 data work packages — implement pipelines, schemas, and data tests per the WP brief." \
   --json
 ```
 
@@ -33,22 +33,22 @@ python -m build_platform.cli.persona register `
 
 | Tier | Model | Tools |
 |---|---|---|
-| `leadership` | `claude-opus-4-7` | Read, Write, Edit, Grep, Glob, Bash, TodoWrite, Agent |
-| `executor` | `claude-sonnet-4-6` | Read, Write, Edit, Grep, Glob, Bash |
-| `read-only` | `claude-sonnet-4-6` | Read, Grep, Glob, Bash |
+| `leadership` | `opus` | Read, Write, Edit, Grep, Glob, Bash, TodoWrite, Agent |
+| `executor` | `sonnet` | Read, Write, Edit, Grep, Glob, Bash |
+| `read-only` | `sonnet` | Read, Grep, Glob, Bash |
 
 ## List available personas
 
-```powershell
-python -m build_platform.cli.persona list --root . --json
+```bash
+bbp persona list --root . --json
 ```
 
 Lists project-local personas (under `.brains-build/personas/`) and globally-installed ones (under `~/.claude/agents/build/`). Local entries override global ones with the same id.
 
 ## Install a project-local persona globally
 
-```powershell
-python -m build_platform.cli.persona install build-data-sme --root . --json
+```bash
+bbp persona install build-data-sme --root . --json
 ```
 
 Copies `.brains-build/personas/build-data-sme.md` to `~/.claude/agents/build/build-data-sme.md`. After this, Claude Code can spawn the persona in any project. Re-run with `--force` to overwrite an existing global version.

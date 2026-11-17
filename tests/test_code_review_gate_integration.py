@@ -67,7 +67,7 @@ def _init_project(tmp_path: Path) -> None:
         "--root", str(tmp_path),
         "--name", "GateTest", "--mission", "test code-review gate",
         "--stack", "python",
-        "--deliverable", "D-gate:Gate:why:accept",
+        "--deliverable", "D-gate:Gate:why:accept", "--tier1-engine", "local",
         "--json",
     ])
     assert r.exit_code == 0, r.output

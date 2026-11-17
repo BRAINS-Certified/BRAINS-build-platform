@@ -5,6 +5,7 @@ from pathlib import Path
 
 import click
 
+from build_platform import ledger
 from build_platform.paths import find_brains_build_root
 
 
@@ -42,6 +43,10 @@ def decision_cmd(root, title, owner, decision, why, alternatives, related_wps, a
     )
     with decisions_md.open("a", encoding="utf-8") as f:
         f.write(entry)
+    ledger.try_append(root_path, "decision", actor=owner, data={
+        "title": title, "decision": decision, "why": why,
+        "alternatives": list(alternatives), "related_wps": list(related_wps),
+    })
 
     payload = {"ok": True, "decision_date": date, "title": title}
     click.echo(json.dumps(payload) if as_json else f"Decision logged: {title}")

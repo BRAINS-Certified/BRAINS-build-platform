@@ -9,8 +9,8 @@ description: Run the weekly scrum ritual. Generates the since-last-scrum diff, s
 
 1. **Run the CLI:**
 
-```powershell
-python -m build_platform.cli.scrum --root . --json
+```bash
+bbp scrum --root . --json
 ```
 
 This writes a recap stub at `.brains-build/sprints/sprint-NN.md` with the raw diff embedded and five sections to fill in.
@@ -23,8 +23,8 @@ PMO Lead fills in: Progress, Blockers, Velocity, Re-prioritization, Next up — 
 
 1. **PMO Lead refreshes the dashboard:**
 
-```powershell
-python -m build_platform.cli.dashboard --root . --json
+```bash
+bbp dashboard --root . --json
 ```
 
 1. **Print a one-screen summary** of the recap to the user — pull from the recap file. Lead with `[USER ACTION]` blocks if any.

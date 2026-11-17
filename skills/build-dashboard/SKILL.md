@@ -7,17 +7,17 @@ description: Render the markdown PMO dashboard from current state. Idempotent â€
 
 ## Flow
 
-```powershell
-python -m build_platform.cli.dashboard --root . --json
+```bash
+bbp dashboard --root . --json
 ```
 
 By default this writes both `current.md` and `current.html` under `.brains-build/dashboards/`. Markdown is canonical; HTML is the visual view for browser sharing.
 
 To pick a format explicitly:
 
-```powershell
-python -m build_platform.cli.dashboard --root . --format md --json    # markdown only
-python -m build_platform.cli.dashboard --root . --format html --json  # HTML only
+```bash
+bbp dashboard --root . --format md --json    # markdown only
+bbp dashboard --root . --format html --json  # HTML only
 ```
 
 Quote the dashboard's "Plan position" and "What I'd do next" sections to the user, and offer to open `dashboards/current.md` (or `current.html` in a browser) for the full view.
@@ -26,7 +26,7 @@ Quote the dashboard's "Plan position" and "What I'd do next" sections to the use
 
 The HTML dashboard is a single self-contained file (inline CSS, no external assets, no JS). Brand-styled with Gold Deep (`#D99518`) on white, accessible contrast, no italic body text, no justified text, auto light/dark mode. Open directly in any browser:
 
-```powershell
+```bash
 start .brains-build\dashboards\current.html
 ```
 

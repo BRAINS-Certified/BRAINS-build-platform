@@ -1,3 +1,5 @@
+> **Historical document (v0.1 design, May 2026).** Kept for the record. The current design is described in the README and in `docs/governance.md`.
+
 # BRAINS Build Platform — v1 Design Spec
 
 **Date:** 2026-05-25
@@ -50,8 +52,6 @@ A **markdown PMO dashboard** is the single source of truth for the user. Opening
 ### Integration touch points (in scope as adapters, not core features)
 
 - `crisp` — all verb skills respect crisp mode if active
-- `superpowers:brainstorming` — may be invoked by `/build-init` for deliverable definition
-- `superpowers:writing-plans` — may be invoked by Dev Orchestrator when a tier-2 WP is large enough to need its own plan
 - `brains-brand` — referenced only when a build project is itself a BRAINS-facing surface; the platform itself is brand-neutral
 
 ---

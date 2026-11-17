@@ -26,6 +26,13 @@ def dashboard_cmd(root, fmt, as_json):
     if fmt in ("html", "both"):
         paths["html"] = render_dashboard_html(root_path)
 
+    # Keep the web console in step with the dashboard; it must never block it.
+    try:
+        from build_platform.console import render_console  # noqa: PLC0415
+        paths["console"] = render_console(root_path)
+    except Exception:  # noqa: BLE001
+        pass
+
     payload = {
         "ok": True,
         "paths": {k: str(v) for k, v in paths.items()},

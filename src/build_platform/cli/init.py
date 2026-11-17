@@ -6,13 +6,14 @@ from pathlib import Path
 
 import click
 
+from build_platform import ledger, lifecycle
 from build_platform.schemas import (
     Config,
     Deliverable,
-    OllamaConfig,
-    OllamaModels,
+    GovernanceConfig,
     Project,
     ProjectConfig,
+    Tier1Config,
     Workstream,
 )
 from build_platform.state import (
@@ -65,8 +66,18 @@ def _emit(payload: dict, *, as_json: bool, exit_code: int = 0) -> None:
 @click.option("--deliverable", "deliverables", multiple=True, required=True,
               help="Deliverable as 'id:title:why:acceptance' (repeatable). "
                    "Use ';' to separate multiple acceptance criteria.")
+@click.option("--profile", type=click.Choice(["starter", "standard", "saas", "regulated"]),
+              default="standard", show_default=True,
+              help="Team size and gate strictness for this project.")
+@click.option("--tier1-engine", type=click.Choice(["subagent", "local"]), default="subagent",
+              show_default=True,
+              help="Who does mechanical work: a small Claude subagent, or a local model.")
+@click.option("--test-command", default="pytest", show_default=True)
+@click.option("--phase", "start_phase", type=click.Choice(lifecycle.PHASES), default="discover",
+              show_default=True, help="Lifecycle phase the project starts in.")
 @click.option("--json", "as_json", is_flag=True, help="Emit JSON output.")
-def init_cmd(root, name, mission, stack, constraints, deliverables, as_json):
+def init_cmd(root, name, mission, stack, constraints, deliverables, profile, tier1_engine,
+             test_command, start_phase, as_json):
     """Initialize a new build project."""
     root_path = Path(root).resolve()
     if (root_path / ".brains-build").exists():
@@ -94,10 +105,20 @@ def init_cmd(root, name, mission, stack, constraints, deliverables, as_json):
     save_project(root_path, project)
     save_deliverables(root_path, parsed_deliverables)
     save_workstreams(root_path, DEFAULT_WORKSTREAMS)
+    prof = lifecycle.profile(profile)
     save_config(root_path, Config(
-        ollama=OllamaConfig(models=OllamaModels()),
-        project=ProjectConfig(test_command="pytest"),
+        project=ProjectConfig(test_command=test_command),
+        profile=profile,
+        tier1=Tier1Config(engine=tier1_engine),
+        governance=GovernanceConfig(human_approval_risks=list(prof["human_approval_risks"])),
     ))
+    ledger.append(root_path, "project.initialized", data={
+        "name": name, "profile": profile, "tier1_engine": tier1_engine,
+        "deliverables": [d.id for d in parsed_deliverables],
+    })
+    if start_phase != lifecycle.PHASES[0]:
+        ledger.append(root_path, "phase.set", data={
+            "from": lifecycle.PHASES[0], "to": start_phase, "notes": "set at project init"})
 
     decisions = root_path / ".brains-build" / "decisions.md"
     decisions.write_text(
@@ -112,10 +133,15 @@ def init_cmd(root, name, mission, stack, constraints, deliverables, as_json):
     next_steps = (
         f"Initialized at {root_path}\n"
         f"Next:\n"
-        f"  1. Pull Ollama models: `ollama pull qwen2.5-coder:7b && ollama pull llama3.2:3b`\n"
+        f"  Profile: {profile} ({prof['for']})\n"
+        f"  Phase: {start_phase} · gates enforced · mechanical work: {tier1_engine}\n"
+        f"  1. Run /build-phase to see what this phase needs.\n"
         f"  2. Run /build-package to break a deliverable into work packages."
+        + ("\n  3. Local engine: start your Ollama-compatible server and pull the models "
+           "named in .brains-build/config.yml." if tier1_engine == "local" else "")
     )
-    _emit({"ok": True, "message": next_steps, "root": str(root_path)}, as_json=as_json)
+    _emit({"ok": True, "message": next_steps, "root": str(root_path), "profile": profile,
+           "phase": start_phase, "personas": prof["personas"]}, as_json=as_json)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ def _full_init(tmp_path: Path) -> None:
         "--root", str(tmp_path),
         "--name", "LoopTest", "--mission", "test loop",
         "--stack", "python",
-        "--deliverable", "D-core:Core:why:tests pass",
+        "--deliverable", "D-core:Core:why:tests pass", "--tier1-engine", "local",
         "--json",
     ])
     assert r.exit_code == 0, r.output

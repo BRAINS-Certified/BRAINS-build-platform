@@ -1,91 +1,49 @@
 ---
 name: build-package
-description: Define one or more work packages for a deliverable. Spawns the Dev Orchestrator subagent to decompose; writes WPs via the CLI.
+description: Break a deliverable into work packages. Spawns the Dev Orchestrator to decompose, tier and risk-tag the work, then writes each package through the CLI.
 ---
 
 # Define work packages
 
 ## Flow
 
-1. **Confirm target.** Which deliverable id are we breaking down?
-2. **Spawn `build-dev-orchestrator`** with: project.yml, deliverables.yml, workstreams.yml, current work-packages.jsonl, target deliverable id.
-3. **Dev Orch proposes WPs** — title, workstream, executor_persona, tier, autonomy, spec, spec_files, acceptance, depends_on, consult. For each WP, Dev Orch also outputs the exact `python -m build_platform.cli.package` invocation.
-4. **Confirm with user.** Show the proposed list including autonomy mode for each WP; accept edits.
-5. **Run each invocation:**
+1. **Confirm the target** deliverable id.
+2. **Spawn `build-dev-orchestrator`** with the deliverable id and the project root. It reads the context and returns one `bbp package` command per work package.
+3. **Show the user the proposed list**: title, executor, tier, risk, sensitivity tags, autonomy, and the gates each will need. Accept edits.
+4. **Run each command:**
 
-```powershell
-python -m build_platform.cli.package `
-  --root . `
-  --title "<title>" `
-  --workstream backend `
-  --deliverable D-auth `
-  --tier 1 `
-  --executor build-backend-sme `
-  --spec "<spec text>" `
-  --file "src/auth/login.py" `
-  --accept "tests pass" --accept "endpoint returns 200" `
-  --autonomy manual `
-  --json
+```bash
+bbp package --root . --title "<imperative title>" --workstream backend --deliverable D-auth \
+  --tier 2 --executor build-backend-sme --spec "<precise spec, one line>" \
+  --file "src/auth/login.py" --accept "tests pass" --accept "wrong password returns 401" \
+  --risk medium --sensitive auth --sensitive pii --phase build --autonomy manual --json
 ```
 
-### Autonomy mode
+5. **Refresh:** `bbp dashboard --root . --json`.
 
-Pass `--autonomy` per WP. Default is `manual` (safest).
+## What the flags decide
 
-- `manual` — every step waits for the user. Default.
-- `review-on-complete` — executor + Code-Review SME run automatically; user approves before next WP.
-- `auto` — `/build-loop` will burn this down unattended. **Tier-1 only.** The CLI rejects `--autonomy auto` on `--tier 2` WPs.
+| Flag | Effect |
+|---|---|
+| `--tier 1` | Mechanical work (at most 3 files, one transformation, no design decision). Gates: orchestrator review, QA |
+| `--tier 2` | Judgement work. Gates: code review, QA |
+| `--sensitive auth|data|secrets|deps|infra` | Adds the security gate |
+| `--sensitive pii|payments` | Adds security and privacy gates |
+| `--sensitive ai` / `ui` / `architecture` | Adds the AI, accessibility or architecture review |
+| `--risk high` | Adds a named person's approval (`regulated` profile: also `medium`) |
+| `--gate <name>` | Adds any gate explicitly |
+| `--autonomy auto` | Unattended via `/build-loop`. Tier 1, low risk, no tags only; the CLI refuses otherwise |
 
-Dev Orch picks the autonomy mode based on user intent. If the user hasn't expressed a preference, default to `manual`. Suggest `auto` only when the user has explicitly opted into unattended execution AND the WP is mechanical (passes tier-1 heuristic).
+Under-tagging removes a check. When unsure whether a tag applies, apply it.
 
-1. **Refresh dashboard:**
+## Editing later
 
-```powershell
-python -m build_platform.cli.dashboard --root . --json
+```bash
+bbp edit --root . --wp WP-0007 --risk high --json
 ```
-
-## Tier-1 checklist (Dev Orch enforces)
-
-A WP is tier-1 ONLY if:
-
-1. Touches ≤ 3 files, total < 50KB
-2. Single well-defined transformation
-3. Acceptance is objectively checkable
-4. No new design decisions
-
-Anything failing one criterion is tier-2.
-
-### Auto-triage (v2.7)
-
-Dev Orch can ask the platform to *suggest* a tier before committing the WP, without mutating state:
-
-```powershell
-# Ad-hoc (before /build-package):
-python -m build_platform.cli.triage --root . `
-  --spec "Rename get_cwd to get_current_working_directory across utils." `
-  --file src/utils.py `
-  --accept "tests pass" --accept "lint passes" `
-  --json
-
-# Against an existing WP (after /build-package, to check if the recorded tier was right):
-python -m build_platform.cli.triage --root . --wp WP-0001 --json
-```
-
-Output includes per-criterion verdicts (✓/✗) and a rationale. Heuristic is conservative — false negatives (suggesting tier-2 when tier-1 would work) are cheaper than false positives. **Explicit `--tier` on `/build-package` always wins** — triage is advisory, not enforcing.
-
-## Editing an existing WP
-
-If a user wants to change a WP that's already in the log (rename, re-tier, add deps, swap executor), use the `package_edit` CLI rather than re-creating:
-
-```powershell
-python -m build_platform.cli.package_edit --root . --wp WP-0001 --title "Renamed" --json
-python -m build_platform.cli.package_edit --root . --wp WP-0001 --tier 1 --add-file src/y.py --remove-file src/x.py --json
-python -m build_platform.cli.package_edit --root . --wp WP-0001 --add-dep WP-0002 --json
-```
-
-The edit verb refuses orphan deps, enforces the tier-1 ≤3-files cap, appends a history event, and writes an audit entry. State (`defined`, `dispatched`, etc.) cannot be edited here — use `dispatch`, `dispatch_apply`, or `dispatch_reject` for state transitions.
 
 ## Don't
 
-- Don't append to work-packages.jsonl directly. The CLI handles schema validation, id assignment, and tier-1 checks.
-- Don't try to edit `state` via `package_edit` — state has its own transition verbs.
+- Don't write `work-packages.jsonl` yourself.
+- Don't set `--autonomy auto` unless the user asked for unattended running.
+- Don't assign a persona outside the project's profile.

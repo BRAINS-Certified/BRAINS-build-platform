@@ -9,20 +9,20 @@ description: Chronological view of work-package dispatches with timestamps. Read
 
 For the last 20 dispatches (default), oldest-first within the window:
 
-```powershell
-python -m build_platform.cli.timeline --root . --count 20
+```bash
+bbp timeline --root . --count 20
 ```
 
 For a larger window:
 
-```powershell
-python -m build_platform.cli.timeline --root . --count 50
+```bash
+bbp timeline --root . --count 50
 ```
 
 For machine-readable output (drives other tools / dashboards):
 
-```powershell
-python -m build_platform.cli.timeline --root . --count 50 --json
+```bash
+bbp timeline --root . --count 50 --json
 ```
 
 ## Output shape

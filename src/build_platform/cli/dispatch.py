@@ -1,4 +1,9 @@
-"""`/build-dispatch` entry point — execute a WP via tier-1 (Ollama) or tier-2 (Claude brief)."""
+"""`dispatch` — start a work package.
+
+Tier-1 (mechanical) work goes to the configured engine: a small subagent, or a
+local model that returns a diff. Tier-2 (judgement) work goes to the assigned
+specialist subagent. Either way the ledger records who and what was dispatched.
+"""
 import json
 import sys
 import time
@@ -11,8 +16,11 @@ from build_platform.audit import AuditEntry, write_audit
 from build_platform.dispatcher import (
     DispatchError,
     dispatch_tier1,
+    prepare_brief,
     prepare_tier2_brief,
 )
+from build_platform import gates as _gates
+from build_platform.git_utils import changed_files
 from build_platform.ollama_client import OllamaClient, OllamaError
 from build_platform.paths import find_brains_build_root
 from build_platform.render_dashboard import render_dashboard
@@ -38,7 +46,31 @@ def dispatch_cmd(root, wp_id, as_json):
         _err(f"WP {wp_id} blocked by unmet deps: {unmet}", as_json, 1)
 
     start = time.monotonic()
-    if wp.tier == WPTier.ONE:
+    required = _gates.required_gates(wp, config)
+    # Remember what was already uncommitted, so submit only judges this WP's changes.
+    runs_dir = root_path / ".brains-build" / "runs" / wp_id
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    (runs_dir / "baseline.json").write_text(
+        json.dumps({"changed_before": changed_files(root_path)}), encoding="utf-8")
+
+    if wp.tier == WPTier.ONE and config.tier1.engine == "subagent":
+        persona = config.tier1.persona
+        brief_path = prepare_brief(root_path, wp, required_gates=required, persona=persona)
+        update_wp_state(root_path, wp_id, WPState.DISPATCHED, by="build-dev-orchestrator",
+                        event=f"tier-1 brief for {persona} at {brief_path.relative_to(root_path)}")
+        write_audit(root_path, AuditEntry(
+            wp_id=wp.id, timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            persona=persona, model=config.tier1.model, tier=1,
+            runtime_seconds=time.monotonic() - start, result="brief_emitted",
+            inputs_read=wp.spec_files,
+            outputs_written=[str(brief_path.relative_to(root_path))],
+            notes="Awaiting mechanic subagent in the session.",
+        ))
+        result_payload = {"ok": True, "wp_id": wp.id, "tier": 1, "engine": "subagent",
+                          "persona": persona, "model": config.tier1.model,
+                          "brief": str(brief_path), "required_gates": required, "warnings": [],
+                          "next": f"Spawn {persona} with this brief, then run submit"}
+    elif wp.tier == WPTier.ONE:
         client = OllamaClient(config.ollama)
         try:
             client.preflight(required_models=[
@@ -69,10 +101,12 @@ def dispatch_cmd(root, wp_id, as_json):
             tokens_out=metrics.get("tokens_out", 0),
             cost_usd=metrics.get("cost_usd", 0.0),
         ))
-        result_payload = {"ok": True, "wp_id": wp.id, "tier": 1,
+        result_payload = {"ok": True, "wp_id": wp.id, "tier": 1, "engine": "local",
                           "diff": str(diff_path), "warnings": [],
+                          "required_gates": required,
                           "next": "review and apply"}
     else:
+        prepare_brief(root_path, wp, required_gates=required)
         brief_path = prepare_tier2_brief(root_path, wp)
 
         # Finding #9: tier-2 dispatch requires the persona's subagent
@@ -86,7 +120,7 @@ def dispatch_cmd(root, wp_id, as_json):
             warnings.append(
                 f"Persona subagent file missing at {persona_path}. "
                 f"Claude Code cannot spawn {wp.executor_persona} until this exists. "
-                f"Run `.\\install.ps1` from the build-platform repo to install."
+                f"Run the installer (install.sh or install.ps1) from the build-platform repo."
             )
 
         update_wp_state(root_path, wp_id, WPState.DISPATCHED,
@@ -98,7 +132,7 @@ def dispatch_cmd(root, wp_id, as_json):
         # them through the subagent result block and into this AuditEntry.
         write_audit(root_path, AuditEntry(
             wp_id=wp.id, timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            persona=wp.executor_persona, model="claude-sonnet-4-6",
+            persona=wp.executor_persona, model="claude-subagent",
             tier=2, runtime_seconds=time.monotonic() - start, result="brief_emitted",
             inputs_read=wp.spec_files,
             outputs_written=[str(brief_path.relative_to(root_path))],
@@ -107,6 +141,7 @@ def dispatch_cmd(root, wp_id, as_json):
         ))
         result_payload = {"ok": True, "wp_id": wp.id, "tier": 2,
                           "brief": str(brief_path),
+                          "required_gates": required,
                           "warnings": warnings,
                           "next": f"Spawn {wp.executor_persona} subagent with this brief"}
 
@@ -141,6 +176,9 @@ def _err_dispatch(msg: str, as_json: bool, code: int, *, suggested_action: str |
 def _human(payload: dict) -> str:
     warnings = payload.get("warnings") or []
     warn_lines = "".join(f"\n  WARNING: {w}" for w in warnings)
+    if payload["tier"] == 1 and payload.get("engine") == "subagent":
+        return (f"{payload['wp_id']} dispatched (tier-1, {payload['persona']}). "
+                f"Brief: {payload['brief']}\nNext: {payload['next']}{warn_lines}")
     if payload["tier"] == 1:
         return (f"{payload['wp_id']} dispatched (tier-1). Diff: {payload['diff']}\n"
                 f"Next: review and apply.{warn_lines}")

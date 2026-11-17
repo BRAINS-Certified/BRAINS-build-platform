@@ -6,7 +6,7 @@ Before you start a substantial change, please open an issue or comment on an exi
 
 ## Code of Conduct
 
-This repo is governed by the [BRAINS Incubator org-level Code of Conduct](https://github.com/shard-BRAINS/.github/blob/main/CODE_OF_CONDUCT.md). Async-first, identity-first language by default, adjustments by default — the long version is at the org page.
+This repo is governed by the [BRAINS Incubator org-level Code of Conduct](https://github.com/BRAINS-Certified/.github/blob/main/CODE_OF_CONDUCT.md). Async-first, identity-first language by default, adjustments by default — the long version is at the org page.
 
 ## What's a good first contribution
 
@@ -21,24 +21,21 @@ Bigger changes (new CLI verbs, schema changes, new sub-platforms) should start w
 
 ```powershell
 # Windows
-git clone https://github.com/shard-BRAINS/brains-build-platform.git
+git clone https://github.com/BRAINS-Certified/brains-build-platform.git
 cd brains-build-platform
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 .\install.ps1
-ollama pull qwen2.5-coder:7b
-ollama pull llama3.2:3b
 ```
 
 ```bash
-# macOS / Linux (untested — community contributions welcome)
-git clone https://github.com/shard-BRAINS/brains-build-platform.git
-cd brains-build-platform
-python -m venv .venv
-source .venv/bin/activate
+# macOS / Linux / WSL
+git clone https://github.com/BRAINS-Certified/BRAINS-build-platform.git
+cd BRAINS-build-platform
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-# install.ps1 is Windows-only; on Unix, manually copy skills/ + agents/ to ~/.claude/
+PYTHON="$(which python)" ./install.sh
 ```
 
 ## The change loop
@@ -56,7 +53,7 @@ pip install -e ".[dev]"
 - [`skills/`](skills/) — Claude skill files. One subdirectory per verb (`build-init`, `build-package`, ...). SKILL.md is the only file that matters; it's read by Claude Code when the skill matches.
 - [`agents/`](agents/) — Subagent definitions, one markdown file per persona. Frontmatter declares `tools` and `model`.
 - [`tests/`](tests/) — pytest. Mirrors the package structure; one file per module.
-- [`docs/`](docs/) — long-form docs. Design specs under `docs/superpowers/specs/`, implementation plans under `docs/superpowers/plans/`, dogfood reports under `docs/dogfood/`.
+- [`docs/`](docs/) — long-form docs. Design specs under `docs/design/specs/`, implementation plans under `docs/design/plans/`, dogfood reports under `docs/dogfood/`.
 
 ## Working with the persona subagents
 
@@ -72,7 +69,7 @@ The `agents/build-*.md` files are subagent definitions Claude Code spawns via th
 
 **Skills stay thin.** SKILL.md files orchestrate (prose telling Claude what to do); Python scripts under the package do the deterministic work; subagents handle judgment. If you find yourself writing logic in SKILL.md, that logic belongs in the package.
 
-**Tier-1 vs tier-2.** Tier-1 = mechanical work routed to Ollama. Tier-2 = judgment work routed to Claude SME subagents. The four-criterion tier-1 checklist lives in `build_platform/triage.py` — use `python -m build_platform.cli.triage` to check a WP's tier before committing.
+**Tier-1 vs tier-2.** Tier-1 = mechanical work, done by the `build-mechanic` subagent or an optional local model. Tier-2 = judgement work, done by specialist subagents. The four-criterion tier-1 checklist lives in `build_platform/triage.py` — use `python -m build_platform.cli.triage` to check a WP's tier before committing.
 
 **Conservative validation.** Prefer to refuse with a clear error over silent fallback. Examples: orphan deps rejected at WP-creation time, tier-1 file-count enforced, diff structure required to start with `--- a/`.
 
@@ -92,7 +89,7 @@ Open an issue with:
 - What you ran (exact command).
 - What you expected.
 - What happened (exit code, output, audit entry if any).
-- Versions: `python --version`, `pip show build-platform`, `ollama --version` if applicable.
+- Versions: `python --version`, `pip show build-platform`, the local model server's version if you use one.
 
 For tier-1 dispatch failures, include the contents of `.brains-build/runs/<wp-id>/raw-attempt-N.txt` — that's the raw model output before validation.
 

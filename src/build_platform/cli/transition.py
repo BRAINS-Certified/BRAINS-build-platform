@@ -38,8 +38,10 @@ def _err(msg: str, as_json: bool, code: int) -> None:
 )
 @click.option("--by", required=True, help="Persona id or user:NAME performing the transition.")
 @click.option("--reason", required=True, help="One-line reason; recorded in history + audit.")
+@click.option("--override", is_flag=True,
+              help="Allow a move to 'done' that skips outstanding gates (person only; logged).")
 @click.option("--json", "as_json", is_flag=True)
-def transition_cmd(root, wp_id, target, by, reason, as_json):
+def transition_cmd(root, wp_id, target, by, reason, override, as_json):
     """Move a WP to any target state (escape hatch — no state-machine guard)."""
     root_path = Path(root).resolve() if root else find_brains_build_root()
     wps = load_wp_state(root_path)
@@ -56,6 +58,22 @@ def transition_cmd(root, wp_id, target, by, reason, as_json):
             as_json,
             1,
         )
+
+    # Gate guard: on gate-enforced projects, `done` goes through `complete`.
+    from build_platform import gates  # noqa: PLC0415
+    from build_platform.state import load_config  # noqa: PLC0415
+    config = load_config(root_path)
+    if target_state == WPState.DONE and config.governance.enforce_gates:
+        status = gates.gate_status(root_path, wp, config)
+        outstanding = status["missing"] + status["failed"]
+        if outstanding:
+            if not override:
+                _err(f"WP {wp_id} has outstanding gates ({', '.join(outstanding)}). "
+                     "Record verdicts and run `complete`, or pass --override as a person.",
+                     as_json, 6)
+            if not by.startswith("user:"):
+                _err("Only a person can override gates: use --by user:<name>.", as_json, 2)
+            gates.record_override(root_path, wp_id, by=by, reason=reason, skipped=outstanding)
 
     from_state = wp.state.value
     event = f"manual transition {from_state} -> {target_state.value} by {by}: {reason}"

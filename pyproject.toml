@@ -1,6 +1,6 @@
 [project]
 name = "build-platform"
-version = "0.1.0"
+version = "0.2.0"
 description = "BRAINS Build Platform — agentic end-to-end software delivery"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -20,6 +20,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "pytest-mock>=3.12", "ruff>=0.4"]
 
+[project.scripts]
+bbp = "build_platform.cli.main:cli"
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
@@ -28,7 +31,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-build_platform = ["templates/*.j2", "templates/*.md.j2"]
+build_platform = ["templates/*.j2", "templates/*.md.j2", "data/*.yml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

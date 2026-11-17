@@ -1,0 +1,143 @@
+# Lifecycle phases (with exit checklists) and team profiles.
+#
+# A profile lists which personas are active and which extra gates apply by
+# default. Personas outside the profile can still be consulted; the profile
+# is what the Dev Orchestrator assigns work to without asking.
+phases:
+  discover:
+    title: Discover
+    purpose: Decide whether this is worth building, for whom, and what it must earn.
+    lead: build-product-owner
+    exit:
+      - {id: problem, text: "Problem, target customer and the job they need done are written down"}
+      - {id: model, text: "Business model, pricing hypothesis and unit economics are sketched"}
+      - {id: risks, text: "Top risks (market, legal, technical) are listed with an owner"}
+      - {id: go, text: "A named person has decided to proceed"}
+  define:
+    title: Define
+    purpose: Turn the idea into deliverables with acceptance criteria and a scope line.
+    lead: build-product-owner
+    exit:
+      - {id: deliverables, text: "Deliverables with testable acceptance criteria are in deliverables.yml"}
+      - {id: scope, text: "What is out of scope for the first release is written down"}
+      - {id: data, text: "Personal and sensitive data the product will hold is identified"}
+      - {id: obligations, text: "Legal, privacy and standards obligations are listed"}
+  design:
+    title: Design
+    purpose: Choose the architecture, the security and privacy approach, and the experience.
+    lead: build-solution-architect
+    exit:
+      - {id: architecture, text: "Architecture and key technology decisions are logged with rationale"}
+      - {id: threat-model, text: "Threat model covers auth, data, tenancy and third parties"}
+      - {id: privacy, text: "Data map and privacy approach are reviewed"}
+      - {id: experience, text: "Core user journeys are designed and checked for accessibility"}
+      - {id: operability, text: "How it will be deployed, monitored, backed up and supported is decided"}
+  build:
+    title: Build
+    purpose: Deliver the work packages through their gates.
+    lead: build-dev-orchestrator
+    exit:
+      - {id: deliverables-done, text: "Every in-scope deliverable is done or explicitly deferred"}
+      - {id: gates, text: "No work package was closed with an unresolved override"}
+      - {id: tests, text: "Automated tests pass on the release candidate"}
+      - {id: security, text: "Security review of the release candidate has no open high or critical findings"}
+      - {id: docs, text: "User and operator documentation exists"}
+  launch:
+    title: Launch
+    purpose: Put it in front of customers safely and be ready to support it.
+    lead: build-devops-sme
+    exit:
+      - {id: release, text: "Release is deployed by a repeatable, recorded process with a rollback path"}
+      - {id: backups, text: "Backups run and a restore has been tested"}
+      - {id: monitoring, text: "Monitoring and alerting are live and someone receives the alerts"}
+      - {id: support-ready, text: "Support is switched on: targets, runbooks, knowledge base, maintenance schedule"}
+      - {id: legal, text: "Terms, privacy notice and any required disclosures are published"}
+      - {id: go-live, text: "A named person approved go-live"}
+  operate:
+    title: Operate
+    purpose: Keep it healthy, supported and improving.
+    lead: build-support-lead
+    exit: []
+
+profiles:
+  starter:
+    title: Starter
+    for: A small-business concept, internal tool or prototype. One or two people, low risk.
+    personas:
+      - build-pmo-lead
+      - build-product-owner
+      - build-business-analyst
+      - build-dev-orchestrator
+      - build-mechanic
+      - build-backend-sme
+      - build-frontend-sme
+      - build-qa-sme
+      - build-code-review-sme
+      - build-security-sme
+      - build-support-lead
+      - build-support-agent
+    workstreams: [product, backend, frontend, qa, security, support]
+    human_approval_risks: [high]
+    default_sensitive_gates: true
+  standard:
+    title: Standard
+    for: A product with real customers and data, built by a small team.
+    personas:
+      - build-pmo-lead
+      - build-product-owner
+      - build-business-analyst
+      - build-solution-architect
+      - build-dev-orchestrator
+      - build-mechanic
+      - build-backend-sme
+      - build-frontend-sme
+      - build-data-sme
+      - build-devops-sme
+      - build-qa-sme
+      - build-code-review-sme
+      - build-security-sme
+      - build-ux-accessibility-sme
+      - build-docs-sme
+      - build-support-lead
+      - build-support-agent
+      - build-maintenance-sme
+    workstreams: [product, backend, frontend, data, devops, qa, security, docs, support]
+    human_approval_risks: [high]
+    default_sensitive_gates: true
+  saas:
+    title: SaaS
+    for: A multi-tenant paid service. Sign-up, billing, tenancy, uptime and support all matter.
+    personas:
+      - build-pmo-lead
+      - build-product-owner
+      - build-business-analyst
+      - build-growth-sme
+      - build-privacy-legal-sme
+      - build-governance-lead
+      - build-solution-architect
+      - build-dev-orchestrator
+      - build-mechanic
+      - build-backend-sme
+      - build-frontend-sme
+      - build-data-sme
+      - build-ai-sme
+      - build-devops-sme
+      - build-sre-sme
+      - build-qa-sme
+      - build-code-review-sme
+      - build-security-sme
+      - build-ux-accessibility-sme
+      - build-docs-sme
+      - build-support-lead
+      - build-support-agent
+      - build-maintenance-sme
+    workstreams: [product, growth, backend, frontend, data, ai, devops, reliability, qa, security, privacy, docs, support]
+    human_approval_risks: [high]
+    default_sensitive_gates: true
+  regulated:
+    title: Regulated
+    for: Health, finance, government or certified work. Everything is evidenced; people approve more.
+    personas: all
+    workstreams: [product, growth, backend, frontend, data, ai, devops, reliability, qa, security, privacy, governance, docs, support]
+    human_approval_risks: [medium, high]
+    default_sensitive_gates: true

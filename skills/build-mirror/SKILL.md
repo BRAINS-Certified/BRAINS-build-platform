@@ -26,12 +26,12 @@ The `bbp:` prefix namespaces everything platform-managed. You can change it via 
 
 ### `init` — configure the mirror
 
-```powershell
-python -m build_platform.cli.mirror init `
-  --root . `
-  --owner shard-BRAINS `
-  --repo my-project `
-  --label-prefix bbp: `
+```bash
+bbp mirror init \
+  --root . \
+  --owner BRAINS-Certified \
+  --repo my-project \
+  --label-prefix bbp: \
   --json
 ```
 
@@ -41,9 +41,9 @@ Writes `github.{enabled, owner, repo, label_prefix}` to `.brains-build/config.ym
 
 ### `push` — reconcile everything
 
-```powershell
-python -m build_platform.cli.mirror push --root . --json
-python -m build_platform.cli.mirror push --root . --dry-run --json   # preview only
+```bash
+bbp mirror push --root . --json
+bbp mirror push --root . --dry-run --json   # preview only
 ```
 
 `--dry-run` makes NO state-changing gh calls (no label create, no issue create/edit/close/reopen, no milestone create). Read-only probes still run so the plan can show which labels/milestones already exist vs. need creating. Use this before any first push to a public repo — the output enumerates exactly what would land.
@@ -59,8 +59,8 @@ The wp_id → issue_number and sprint_id → milestone_number maps are persisted
 
 ### `pull` — reconcile remote signals back to local (v2.6)
 
-```powershell
-python -m build_platform.cli.mirror pull --root . --json
+```bash
+bbp mirror pull --root . --json
 ```
 
 For each WP currently mapped to an issue:
@@ -93,7 +93,7 @@ Required fields: `title` and `decision`. Missing either → the comment is ignor
 ```json
 {
   "ok": true,
-  "repo": "shard-BRAINS/demo",
+  "repo": "BRAINS-Certified/demo",
   "remote_states": [{"wp_id": "WP-0001", "issue": 100, "remote_state": "closed", "author": "alice"}, ...],
   "transitions": [{"wp_id": "WP-0001", "from": "defined", "to": "done"}, ...],
   "ingested_decisions": [{"comment_id": 9001, "title": "...", "from_wp": "WP-0002", "from_issue": 101}]
@@ -110,8 +110,8 @@ Required fields: `title` and `decision`. Missing either → the comment is ignor
 
 ### `status` — inspect mirror state
 
-```powershell
-python -m build_platform.cli.mirror status --root . --json
+```bash
+bbp mirror status --root . --json
 ```
 
 Reads local config + mirror map only. Does NOT hit the network.

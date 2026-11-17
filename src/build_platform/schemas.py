@@ -2,7 +2,7 @@
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Autonomy(str, Enum):
@@ -52,6 +52,15 @@ class WorkPackage(BaseModel):
     consult: list[str] = Field(default_factory=list)
     state: WPState
     autonomy: Autonomy = Autonomy.MANUAL
+    # Governance fields (v0.2). All optional so v0.1 state files still load.
+    risk: Literal["low", "medium", "high"] = "low"
+    # Free tags that switch on extra gates: auth, data, pii, payments, deps,
+    # infra, secrets, ai, ui. See build_platform.gates.SENSITIVE_GATES.
+    sensitive: list[str] = Field(default_factory=list)
+    # Lifecycle phase this work belongs to (see build_platform.lifecycle).
+    phase: str = "build"
+    # Extra gates to require on top of the ones policy derives.
+    gates: list[str] = Field(default_factory=list)
     created_by: str
     created_at: str  # ISO-8601
     history: list[WPHistoryEvent] = Field(default_factory=list)
@@ -108,6 +117,12 @@ class OllamaConfig(BaseModel):
 class ProjectConfig(BaseModel):
     test_command: str = "pytest"
     lint_command: str = "ruff check"
+    # Glob patterns the scope check ignores: files a test or build run leaves
+    # behind, which are not the executor's change.
+    scope_ignore: list[str] = Field(default_factory=lambda: [
+        "__pycache__/*", "*/__pycache__/*", "*.pyc", ".pytest_cache/*", ".coverage",
+        "coverage/*", "node_modules/*", ".next/*", "dist/*", "build/*", "*.log",
+    ])
 
 
 class ScrumSchedule(BaseModel):
@@ -145,8 +160,74 @@ class GitHubMirrorConfig(BaseModel):
     )
 
 
+class Tier1Config(BaseModel):
+    """Which engine does tier-1 (mechanical) work.
+
+    ``subagent`` — a small Claude subagent (``build-mechanic``) spawned by the
+    session. Works anywhere Claude Code runs; nothing else to install.
+    ``local`` — a local model behind an Ollama-compatible endpoint (the
+    ``ollama`` block). Free and private, but the server must be running.
+    """
+    engine: Literal["subagent", "local"] = "subagent"
+    persona: str = "build-mechanic"
+    model: str = "haiku"
+
+
+class GovernanceConfig(BaseModel):
+    """Gate enforcement and evidence settings."""
+    # When True, a WP cannot reach `done` until every required gate has a
+    # passing verdict in the ledger (or a logged override).
+    enforce_gates: bool = True
+    # Risk levels that need a named human approval before `done`.
+    human_approval_risks: list[str] = Field(default_factory=lambda: ["high"])
+    # A gate verdict from the persona that did the work is refused.
+    separation_of_duties: bool = True
+    # Frameworks the evidence pack reports coverage for.
+    frameworks: list[str] = Field(default_factory=lambda: [
+        "iso27001", "iso42001", "soc2", "essential8", "app", "nist-ai-rmf", "nist-ssdf",
+    ])
+
+
+class SupportSLA(BaseModel):
+    """Response and resolution targets, in hours, per severity."""
+    respond_hours: dict[str, float] = Field(default_factory=lambda: {
+        "sev1": 1, "sev2": 4, "sev3": 24, "sev4": 72,
+    })
+    resolve_hours: dict[str, float] = Field(default_factory=lambda: {
+        "sev1": 8, "sev2": 48, "sev3": 120, "sev4": 336,
+    })
+
+
+class SupportConfig(BaseModel):
+    enabled: bool = False
+    sla: SupportSLA = Field(default_factory=SupportSLA)
+    # Customer-facing replies are drafts until a person approves them.
+    replies_draft_only: bool = True
+
+
 class Config(BaseModel):
-    ollama: OllamaConfig
-    project: ProjectConfig
+    ollama: OllamaConfig = Field(default_factory=OllamaConfig)
+    project: ProjectConfig = Field(default_factory=ProjectConfig)
     scrum_schedule: ScrumSchedule = Field(default_factory=ScrumSchedule)
     github: GitHubMirrorConfig = Field(default_factory=GitHubMirrorConfig)
+    profile: str = "standard"
+    tier1: Tier1Config = Field(default_factory=Tier1Config)
+    governance: GovernanceConfig = Field(default_factory=GovernanceConfig)
+    support: SupportConfig = Field(default_factory=SupportConfig)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_defaults(cls, data):
+        """Keep v0.1 projects behaving as they did.
+
+        A config written before v0.2 has an ``ollama`` block and no ``tier1``
+        or ``governance`` block. Those projects keep the local engine and are
+        not suddenly gate-enforced; ``govern enable`` opts them in.
+        """
+        if isinstance(data, dict):
+            data = dict(data)
+            if "tier1" not in data and "ollama" in data:
+                data["tier1"] = {"engine": "local"}
+            if "governance" not in data and "ollama" in data and "profile" not in data:
+                data["governance"] = {"enforce_gates": False}
+        return data

@@ -1,0 +1,189 @@
+# Platform controls and the framework clauses they produce evidence for.
+#
+# IMPORTANT: this mapping is design intent, written to help an auditor find
+# evidence quickly. It is not a certification and has not been reviewed by an
+# accredited assessor. Clause references: ISO/IEC 27001:2022 Annex A,
+# ISO/IEC 42001:2023 Annex A, AICPA Trust Services Criteria (SOC 2), ASD
+# Essential Eight, Australian Privacy Principles (Privacy Act 1988),
+# NIST AI RMF 1.0, NIST SP 800-218 (SSDF).
+#
+# `evidence` names what the evidence pack contains for the control.
+# `measure` is the check `govern status` runs: one of the keys in
+# build_platform.controls.MEASURES.
+frameworks:
+  iso27001: "ISO/IEC 27001:2022"
+  iso42001: "ISO/IEC 42001:2023"
+  soc2: "SOC 2 (Trust Services Criteria)"
+  essential8: "ASD Essential Eight"
+  app: "Australian Privacy Principles"
+  nist-ai-rmf: "NIST AI RMF 1.0"
+  nist-ssdf: "NIST SP 800-218 (SSDF)"
+
+controls:
+  - id: BBP-01
+    title: Tamper-evident record of every delivery event
+    how: Every state change, verdict, approval, override and decision is appended to a hash-chained ledger; audit files are hashed into it.
+    evidence: [ledger.jsonl, ledger verification result]
+    measure: ledger_intact
+    maps:
+      iso27001: ["A.8.15", "A.5.33"]
+      iso42001: ["A.6.2.8"]
+      soc2: ["CC4.1", "CC7.2"]
+      nist-ai-rmf: ["GOVERN 1.4", "MEASURE 2.8"]
+      nist-ssdf: ["PS.2", "PO.3"]
+
+  - id: BBP-02
+    title: Requirements traced from deliverable to work package to change
+    how: Each work package names its deliverable, acceptance criteria and files in scope; submit records what actually changed.
+    evidence: [traceability matrix, deliverables.yml, work-packages.jsonl]
+    measure: traceability
+    maps:
+      iso27001: ["A.5.8", "A.8.26"]
+      iso42001: ["A.6.2.2", "A.6.2.3"]
+      soc2: ["CC8.1"]
+      nist-ai-rmf: ["MAP 1.1"]
+      nist-ssdf: ["PO.1", "PW.1"]
+
+  - id: BBP-03
+    title: Independent review before change is accepted
+    how: Code review (or orchestrator diff review for mechanical work) is a required gate; the reviewer cannot be the persona that did the work.
+    evidence: [gate verdicts, separation-of-duties refusals]
+    measure: review_coverage
+    maps:
+      iso27001: ["A.5.3", "A.8.28", "A.8.32"]
+      iso42001: ["A.6.2.4", "A.3.2"]
+      soc2: ["CC8.1", "CC5.1"]
+      nist-ai-rmf: ["GOVERN 2.1"]
+      nist-ssdf: ["PW.7", "PO.2"]
+
+  - id: BBP-04
+    title: Acceptance testing before change is accepted
+    how: The QA gate verifies each acceptance criterion; the project test command runs at submit and its result is recorded.
+    evidence: [qa gate verdicts, tests run per audit entry]
+    measure: qa_coverage
+    maps:
+      iso27001: ["A.8.29"]
+      iso42001: ["A.6.2.4"]
+      soc2: ["CC8.1", "CC7.1"]
+      nist-ai-rmf: ["MEASURE 2.3"]
+      nist-ssdf: ["PW.8"]
+
+  - id: BBP-05
+    title: Security review of sensitive change
+    how: Work tagged auth, data, secrets, deps, infra, payments or pii cannot close without a security gate verdict.
+    evidence: [security gate verdicts, list of sensitive work packages]
+    measure: security_coverage
+    maps:
+      iso27001: ["A.8.25", "A.8.27", "A.8.8"]
+      iso42001: ["A.6.1.3"]
+      soc2: ["CC7.1", "CC6.1"]
+      essential8: ["Patch applications", "Restrict administrative privileges"]
+      nist-ai-rmf: ["MEASURE 2.7"]
+      nist-ssdf: ["PW.2", "RV.1"]
+
+  - id: BBP-06
+    title: Human oversight of high-risk and autonomous work
+    how: High-risk work needs a named person's approval; unattended execution is limited to pre-authorised mechanical work and stops on first failure.
+    evidence: [human-approval verdicts, autonomy setting per work package]
+    measure: human_approval_coverage
+    maps:
+      iso27001: ["A.5.3"]
+      iso42001: ["A.9.2", "A.6.2.6", "A.3.2"]
+      soc2: ["CC1.3", "CC5.2"]
+      nist-ai-rmf: ["MAP 3.5", "GOVERN 3.2", "MANAGE 2.4"]
+
+  - id: BBP-07
+    title: Exceptions are explicit, attributed and reported
+    how: Bypassing a gate requires a person, a reason and an override record; overrides are listed on the dashboard and in the evidence pack.
+    evidence: [override register]
+    measure: overrides_attributed
+    maps:
+      iso27001: ["A.8.32", "A.5.36"]
+      iso42001: ["A.3.3"]
+      soc2: ["CC8.1", "CC3.4"]
+      nist-ai-rmf: ["GOVERN 1.4", "MANAGE 1.3"]
+      nist-ssdf: ["PO.4"]
+
+  - id: BBP-08
+    title: Decisions and their rationale are recorded
+    how: Design and delivery decisions are logged with owner, rationale and alternatives considered.
+    evidence: [decisions.md, decision records in the ledger]
+    measure: decisions_logged
+    maps:
+      iso27001: ["A.5.37"]
+      iso42001: ["A.6.2.3", "A.6.2.7"]
+      soc2: ["CC2.1"]
+      nist-ai-rmf: ["GOVERN 1.4", "MAP 1.1"]
+      nist-ssdf: ["PW.1"]
+
+  - id: BBP-09
+    title: AI use is identified, bounded and attributable
+    how: Every dispatch records which persona and which model did the work, at what tier and autonomy, with token and cost figures where observable.
+    evidence: [audit entries with persona and model, autonomy register]
+    measure: ai_attribution
+    maps:
+      iso42001: ["A.4.2", "A.4.4", "A.6.2.7", "A.9.4"]
+      soc2: ["CC2.1"]
+      nist-ai-rmf: ["GOVERN 1.6", "MAP 2.1", "MEASURE 2.8"]
+
+  - id: BBP-10
+    title: Privacy review of personal-information handling
+    how: Work tagged pii or payments needs a privacy gate verdict; the privacy SME keeps the data map and privacy notice drafts.
+    evidence: [privacy gate verdicts]
+    measure: privacy_coverage
+    maps:
+      iso27001: ["A.5.34"]
+      iso42001: ["A.5.2", "A.7.4"]
+      soc2: ["P1.1", "P4.1"]
+      app: ["APP 1", "APP 5", "APP 6", "APP 11"]
+      nist-ai-rmf: ["MAP 5.1"]
+
+  - id: BBP-11
+    title: Stage gates between lifecycle phases
+    how: A project moves to the next phase only when the phase's exit checklist is recorded and a named person approves.
+    evidence: [phase records in the ledger]
+    measure: phase_gates
+    maps:
+      iso27001: ["A.5.8", "A.8.25", "A.8.31"]
+      iso42001: ["A.6.1.3", "A.6.2.5"]
+      soc2: ["CC8.1", "CC3.1"]
+      nist-ai-rmf: ["GOVERN 1.3", "MANAGE 1.1"]
+      nist-ssdf: ["PO.1", "PS.3"]
+
+  - id: BBP-12
+    title: Support requests are logged, prioritised and tracked to targets
+    how: Tickets carry severity and response/resolution targets; breaches are reported.
+    evidence: [ticket register, SLA report]
+    measure: support_sla
+    maps:
+      iso27001: ["A.5.24", "A.6.8"]
+      iso42001: ["A.8.3", "A.6.2.6"]
+      soc2: ["CC7.3", "CC2.3"]
+      nist-ai-rmf: ["MANAGE 4.1", "GOVERN 5.1"]
+      nist-ssdf: ["RV.1"]
+
+  - id: BBP-13
+    title: Incidents are handled, reviewed and learned from
+    how: Each incident has a timeline, a severity, a resolution, and a written review whose actions become work packages.
+    evidence: [incident register, post-incident reviews, follow-up work packages]
+    measure: incident_reviews
+    maps:
+      iso27001: ["A.5.24", "A.5.25", "A.5.26", "A.5.27"]
+      iso42001: ["A.8.4", "A.6.2.6"]
+      soc2: ["CC7.3", "CC7.4", "CC7.5"]
+      app: ["Notifiable Data Breaches scheme"]
+      nist-ai-rmf: ["MANAGE 4.3", "GOVERN 4.3"]
+      nist-ssdf: ["RV.2", "RV.3"]
+
+  - id: BBP-14
+    title: Scheduled maintenance is performed and evidenced
+    how: Recurring tasks (patching, backup-restore tests, certificate and access reviews) have a cadence, and each completion is recorded.
+    evidence: [maintenance schedule, completion records, overdue list]
+    measure: maintenance_current
+    maps:
+      iso27001: ["A.8.8", "A.8.13", "A.8.9", "A.5.18"]
+      iso42001: ["A.6.2.6"]
+      soc2: ["CC7.1", "A1.2", "A1.3", "CC6.2"]
+      essential8: ["Patch applications", "Patch operating systems", "Regular backups"]
+      nist-ai-rmf: ["MANAGE 4.1"]
+      nist-ssdf: ["RV.1", "RV.2"]

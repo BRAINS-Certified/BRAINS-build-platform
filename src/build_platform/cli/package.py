@@ -27,9 +27,17 @@ from build_platform.state import append_work_package_with_new_id, load_work_pack
 @click.option("--created-by", default="build-dev-orchestrator")
 @click.option("--autonomy", type=click.Choice(["manual", "review-on-complete", "auto"]),
               default="manual", show_default=True)
+@click.option("--risk", type=click.Choice(["low", "medium", "high"]), default="low",
+              show_default=True, help="High risk needs a named person's approval to close.")
+@click.option("--sensitive", multiple=True,
+              help="Tag that adds gates: auth, data, pii, payments, deps, infra, secrets, ai, "
+                   "ui, architecture (repeatable).")
+@click.option("--phase", default="build", show_default=True)
+@click.option("--gate", "extra_gates", multiple=True, help="Extra gate to require (repeatable).")
 @click.option("--json", "as_json", is_flag=True)
 def package_cmd(root, title, workstream, deliverable_id, tier, executor_persona,
-                spec, spec_files, acceptance, depends_on, consult, created_by, autonomy, as_json):
+                spec, spec_files, acceptance, depends_on, consult, created_by, autonomy,
+                risk, sensitive, phase, extra_gates, as_json):
     root_path = Path(root).resolve() if root else find_brains_build_root()
     existing_wps = load_work_packages(root_path)
     existing_ids = {wp.id for wp in existing_wps}
@@ -50,6 +58,20 @@ def package_cmd(root, title, workstream, deliverable_id, tier, executor_persona,
         click.echo(json.dumps(payload) if as_json else payload["error"], err=True)
         sys.exit(2)
 
+    from build_platform import gates as _gates  # noqa: PLC0415
+    bad_tags = [t for t in sensitive if t not in _gates.SENSITIVE_GATES]
+    bad_gates = [g for g in extra_gates if g not in _gates.GATES]
+    if bad_tags or bad_gates:
+        payload = {"error": f"Unknown sensitive tag(s) {bad_tags} or gate(s) {bad_gates}. "
+                            f"Tags: {sorted(_gates.SENSITIVE_GATES)}. Gates: {sorted(_gates.GATES)}."}
+        click.echo(json.dumps(payload) if as_json else payload["error"], err=True)
+        sys.exit(2)
+    if autonomy == "auto" and (risk != "low" or sensitive):
+        payload = {"error": "autonomy=auto is only allowed for low-risk work with no "
+                            "sensitive tags."}
+        click.echo(json.dumps(payload) if as_json else payload["error"], err=True)
+        sys.exit(2)
+
     partial: dict = dict(
         title=title, workstream=workstream, deliverable_id=deliverable_id,
         tier=WPTier(int(tier)), executor_persona=executor_persona,
@@ -59,6 +81,7 @@ def package_cmd(root, title, workstream, deliverable_id, tier, executor_persona,
         created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         history=[],
         autonomy=Autonomy(autonomy),
+        risk=risk, sensitive=list(sensitive), phase=phase, gates=list(extra_gates),
     )
     if WPTier(int(tier)) == WPTier.ONE:
         if len(partial["spec_files"]) > 3:

@@ -40,6 +40,7 @@ def test_transition_moves_wp_to_target_state(tmp_path: Path):
         "--to", "done",
         "--by", "user:m",
         "--reason", "ok",
+        "--override",
         "--json",
     ])
     assert r.exit_code == 0, r.output

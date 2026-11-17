@@ -519,7 +519,7 @@ One-way push mirror of WPs + sprints to GitHub Issues + Milestones. Uses your ex
 
 ```powershell
 python -m build_platform.cli.mirror init `
-  --root . --owner shard-BRAINS --repo my-project --json
+  --root . --owner BRAINS-Certified --repo my-project --json
 ```
 
 **Options:** `--owner` (required), `--repo` (required), `--label-prefix` (default `bbp:`), `--disable` (turn the mirror off without losing config).
@@ -541,7 +541,7 @@ Reconciles everything. On first run, seeds platform labels (state-*, tier-1/2, w
 
 ```json
 {
-  "ok": true, "dry_run": true, "repo": "shard-BRAINS/demo",
+  "ok": true, "dry_run": true, "repo": "BRAINS-Certified/demo",
   "labels": {"to_create": ["bbp:state-defined", ...], "already_present": [], "total_target": 14},
   "sprints": [],
   "wps": [{"wp_id": "WP-0001", "issue": null, "action": "create", "state": "defined", "post_action": null}],
@@ -554,7 +554,7 @@ Reconciles everything. On first run, seeds platform labels (state-*, tier-1/2, w
 ```json
 {
   "ok": true,
-  "repo": "shard-BRAINS/my-project",
+  "repo": "BRAINS-Certified/my-project",
   "wps_pushed": 7,
   "sprints_milestoned": 2,
   "issues": [{"wp_id": "WP-0001", "issue": 100}, ...],
@@ -588,7 +588,7 @@ Reconcile remote GitHub signals back into local state. Read-only on GitHub.
 
 ```json
 {
-  "ok": true, "repo": "shard-BRAINS/demo",
+  "ok": true, "repo": "BRAINS-Certified/demo",
   "remote_states": [{"wp_id": "WP-X", "issue": N, "remote_state": "closed|open", "author": "..."}],
   "transitions": [{"wp_id": "WP-X", "from": "...", "to": "..."}],
   "ingested_decisions": [{"comment_id": N, "title": "...", "from_wp": "WP-X", "from_issue": N}]
@@ -853,3 +853,68 @@ python -m build_platform.cli.dashboard --root . --json
 | `status` | `work-packages.jsonl`, `project.yml` | — |
 | `decision` | — | `decisions.md` (append) |
 | `dashboard` | all state | `dashboards/current.md` |
+
+---
+
+## Added in 0.2
+
+Every command below is run as `bbp <command>` (or `python3 -m build_platform.cli.main <command>`). All accept `--root` and `--json`.
+
+### Changed options
+
+| Command | New options |
+|---|---|
+| `init` | `--profile starter\|standard\|saas\|regulated`, `--tier1-engine subagent\|local`, `--test-command`, `--phase` |
+| `package`, `edit` | `--risk low\|medium\|high`, `--sensitive <tag>` (repeatable), `--phase`, `--gate <name>` (repeatable) |
+| `status` | `--next` lists work packages ready to dispatch and those in review |
+| `transition` | `--override` (person only) to move to `done` past outstanding gates |
+| `dashboard` | also refreshes the web console |
+
+### `submit`
+
+`bbp submit --wp WP-X [--by <persona>] [--model <name>] [--file <path>]... [--no-test] [--allow-out-of-scope]`
+
+Hands dispatched work over for review: scope check, test run, state to `in_review`, audit entry. Exit 4 = files outside scope; exit 5 = tests failed (work package becomes `blocked`).
+
+### `gate`
+
+- `bbp gate record --wp WP-X --gate <gate> --verdict pass|advisory|fail --by <actor> [--finding ...] [--findings-file f] [--evidence ...] [--notes ...]`
+- `bbp gate status --wp WP-X`
+
+Gates: `orchestrator-review`, `code-review`, `qa`, `security`, `privacy`, `accessibility`, `ai-safety`, `architecture`, `human-approval`. Exit 2 = verdict refused (unknown gate, author reviewing own work, non-person giving human approval).
+
+### `complete`
+
+`bbp complete --wp WP-X [--by <actor>] [--override --reason "..."]`
+
+Closes a work package. Exit 6 while gates are outstanding. `--override` needs `--by user:<name>` and `--reason`.
+
+### `phase`
+
+- `bbp phase status`
+- `bbp phase advance --by user:<name> --met <id>... [--waive "<id>:<reason>"]... [--notes ...]`
+- `bbp phase set --to <phase> --by user:<name> --reason "..."`
+
+### `govern`
+
+- `bbp govern verify` — exit 1 on any integrity problem
+- `bbp govern status` — the fourteen controls
+- `bbp govern evidence [--out <dir>]`
+- `bbp govern anchor` — commit the ledger to git
+- `bbp govern enable --by user:<name> [--off]`
+
+### `support`
+
+- `bbp support init`, `summary`, `report --since <date> [--until <date>] [--out <file>]`
+- `bbp support ticket new | list | show | triage | state --to | respond | link | draft`
+- `bbp support incident open | note | mitigate | resolve | review | list`
+- `bbp support maintenance list | due | done | add`
+- `bbp support import-github --owner <o> --repo <r> [--label support] [--dry-run]`
+
+### `console`
+
+`bbp console [--out <file>] [--portfolio]` — writes the web console and prints its path.
+
+### Environment
+
+`BBP_ACTOR` sets the actor recorded for commands that have no `--by`.

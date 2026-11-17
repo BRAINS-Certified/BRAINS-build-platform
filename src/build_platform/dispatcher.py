@@ -265,18 +265,28 @@ def dispatch_tier1(
     raise err
 
 
-def prepare_tier2_brief(project_root: Path, wp: WorkPackage) -> Path:
-    """Write a structured brief file the Claude session reads when spawning the SME subagent."""
+def prepare_brief(project_root: Path, wp: WorkPackage, *, required_gates: list[str] | None = None,
+                  persona: str | None = None) -> Path:
+    """Write the brief a subagent executor reads. Used for tier-2 SMEs and for
+    tier-1 work when the engine is `subagent`."""
     runs = state_dir(project_root) / "runs" / wp.id
     runs.mkdir(parents=True, exist_ok=True)
     project = load_project(project_root)
+    tier = int(wp.tier.value)
+    persona = persona or wp.executor_persona
+    review_path = runs / "review.md"
+    feedback = ""
+    if review_path.exists():
+        feedback = ("\n## Reviewer feedback from the last attempt\n"
+                    + review_path.read_text(encoding="utf-8").strip() + "\n")
+    gates_line = ", ".join(required_gates) if required_gates else "code-review, qa"
     brief = f"""\
-# Tier-2 dispatch brief — {wp.id}
+# Dispatch brief — {wp.id}
 
-**Executor persona:** {wp.executor_persona}
-**Workstream:** {wp.workstream}
-**Deliverable:** {wp.deliverable_id}
-**Tier:** 2
+**Executor persona:** {persona}
+**Workstream:** {wp.workstream} · **Deliverable:** {wp.deliverable_id} · **Phase:** {wp.phase}
+**Tier:** {tier} · **Risk:** {wp.risk} · **Sensitive:** {", ".join(wp.sensitive) or "none"}
+**Gates this work must pass:** {gates_line}
 
 ## Project context
 - Name: {project.name}
@@ -293,19 +303,30 @@ def prepare_tier2_brief(project_root: Path, wp: WorkPackage) -> Path:
 **Acceptance criteria:**
 {chr(10).join(f"- {a}" for a in wp.acceptance)}
 
-**Files in scope:**
-{chr(10).join(f"- {f}" for f in wp.spec_files)}
+**Files in scope (touch only these):**
+{chr(10).join(f"- {f}" for f in wp.spec_files) or "- _not listed: ask before widening_"}
 
 **Consult personas:** {", ".join(wp.consult) or "_None_"}
-
-## Instructions to the executor subagent
-1. Read project context and only the files listed above.
-2. Implement the spec; use Edit/Write to modify files; follow existing patterns.
-3. Run the project's test command after changes; do not mark complete if tests fail.
-4. Produce a result block at the end: files changed, decisions made, blockers, handoff notes.
-5. Log any non-trivial decisions to `.brains-build/decisions.md` via `/build-decision`.
-6. The PMO/Dev Orchestrator will write the audit entry once you return.
+{feedback}
+## Instructions to the executor
+1. Read the project context and only the files listed above.
+2. Implement the spec with Edit/Write; follow the patterns already in the code.
+3. Stay inside the files in scope. Anything else you think must change goes in your
+   result block as a blocker, not into the diff: submit refuses out-of-scope changes.
+4. Run the project's test command; do not report success if tests fail.
+5. Finish with a result block: files changed, decisions made, tests run, blockers,
+   handoff notes for the reviewers.
+6. You do not review or approve your own work. The session records your submission
+   and the gate verdicts.
 """
-    path = runs / "tier2-brief.md"
+    path = runs / "brief.md"
     path.write_text(brief, encoding="utf-8")
     return path
+
+
+def prepare_tier2_brief(project_root: Path, wp: WorkPackage) -> Path:
+    """Back-compatible name: writes the brief and also the v0.1 filename."""
+    path = prepare_brief(project_root, wp)
+    legacy = path.with_name("tier2-brief.md")
+    legacy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    return legacy

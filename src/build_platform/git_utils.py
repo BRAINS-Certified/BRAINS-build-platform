@@ -35,3 +35,32 @@ def commits_since(project_root: Path, since_iso: str) -> list[dict]:
         sha, author, date, message = parts
         out.append({"sha": sha, "author": author, "date": date, "message": message})
     return out
+
+
+def changed_files(project_root: Path) -> list[str]:
+    """Paths with uncommitted changes (modified, added, deleted, untracked)."""
+    if not is_git_repo(project_root):
+        return []
+    result = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=all"],
+        cwd=project_root, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        return []
+    out: list[str] = []
+    for line in result.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        path = line[3:]
+        if " -> " in path:  # rename: "old -> new"
+            path = path.split(" -> ", 1)[1]
+        out.append(path.strip().strip('"'))
+    return out
+
+
+def head_commit(project_root: Path) -> str | None:
+    if not is_git_repo(project_root):
+        return None
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=project_root,
+                            capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None

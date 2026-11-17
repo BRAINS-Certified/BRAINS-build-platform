@@ -17,7 +17,7 @@ def _init_project(tmp_path: Path):
     runner.invoke(init_cmd, [
         "--root", str(tmp_path),
         "--name", "Demo", "--mission", "x", "--stack", "python",
-        "--deliverable", "D-a:T:why:accept",
+        "--deliverable", "D-a:T:why:accept", "--tier1-engine", "local",
         "--json",
     ])
     (tmp_path / "src").mkdir(exist_ok=True)

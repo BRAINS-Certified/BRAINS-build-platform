@@ -15,13 +15,13 @@ description: Register a weekly cron reminder for /build-scrum. Uses the user's e
    - Timezone (default UTC; user can specify e.g. `Europe/London`, `America/New_York`)
 3. **Run the CLI** to generate the routine spec and persist the schedule intent:
 
-```powershell
-python -m build_platform.cli.schedule_scrum `
-  --root . `
-  --day mon `
-  --hour 9 `
-  --minute 0 `
-  --timezone UTC `
+```bash
+bbp schedule-scrum \
+  --root . \
+  --day mon \
+  --hour 9 \
+  --minute 0 \
+  --timezone UTC \
   --json
 ```
 
@@ -30,10 +30,10 @@ The CLI returns a JSON payload with `cron`, `routine_prompt`, and project metada
 1. **Hand off to the `schedule` skill.** Invoke the `schedule` skill with the returned `cron` expression and `routine_prompt`. The user's `schedule` skill creates the actual remote routine on Claude's cron infrastructure.
 2. **Record the routine id.** Once `/schedule` returns a routine id (e.g., `rtn-abc-123`), re-run the CLI to persist it:
 
-```powershell
-python -m build_platform.cli.schedule_scrum `
-  --root . `
-  --routine-id rtn-abc-123 `
+```bash
+bbp schedule-scrum \
+  --root . \
+  --routine-id rtn-abc-123 \
   --json
 ```
 
@@ -55,8 +55,8 @@ A future v2.x with full GitHub mirror sync (state in issues/PRs) would unlock tr
 
 To disable without deleting the remote routine:
 
-```powershell
-python -m build_platform.cli.schedule_scrum --root . --disable --json
+```bash
+bbp schedule-scrum --root . --disable --json
 ```
 
 To delete the remote routine itself, invoke the `schedule` skill with the routine id and ask it to delete. The CLI does not call `/schedule` directly.

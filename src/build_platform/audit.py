@@ -7,6 +7,7 @@ from typing import Literal
 from jinja2 import Template
 from pydantic import BaseModel, Field
 
+from build_platform import ledger
 from build_platform.paths import state_dir
 
 
@@ -49,6 +50,15 @@ def write_audit(project_root: Path, entry: AuditEntry) -> Path:
     record = {k: v for k, v in entry.model_dump().items() if k != "notes"}
     with index_path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, separators=(",", ":")) + "\n")
+
+    # Vouch for the rendered file in the ledger: `govern verify` re-hashes it,
+    # so an audit entry edited after the fact is detected.
+    ledger.try_append(project_root, "audit", actor=entry.persona, wp_id=entry.wp_id, data={
+        "file": f"audit/{filename}", "file_sha256": ledger.sha256_file(path),
+        "result": entry.result, "model": entry.model, "tier": entry.tier,
+        "tokens_in": entry.tokens_in, "tokens_out": entry.tokens_out,
+        "cost_usd": entry.cost_usd,
+    })
 
     return path
 
