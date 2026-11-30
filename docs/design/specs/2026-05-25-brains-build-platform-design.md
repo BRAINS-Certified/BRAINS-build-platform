@@ -1,6 +1,6 @@
-> **Historical document (v0.1 design, May 2026).** Kept for the record. The current design is described in the README and in `docs/governance.md`.
-
 # BRAINS Build Platform — v1 Design Spec
+
+> **Historical document (v0.1 design, May 2026).** Kept for the record. The current design is described in the README and in `docs/governance.md`.
 
 **Date:** 2026-05-25
 **Author:** Matthew Gell (with Claude)

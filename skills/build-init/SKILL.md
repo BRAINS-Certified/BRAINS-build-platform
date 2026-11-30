@@ -24,13 +24,13 @@ Run once per project. The CLI refuses if `.brains-build/` already exists.
 3. **Spawn `build-product-owner`** with the answers. It returns deliverables shaped to the schema; show them to the user and accept edits.
 4. **Run:**
 
-```bash
-bbp init --root . --name "<name>" --mission "<mission>" \
-  --profile standard --phase discover \
-  --stack "<stack1>" --stack "<stack2>" --constraint "<c1>" \
-  --deliverable "D-x:Title:Why:Acceptance1;Acceptance2" \
-  --test-command "pytest" --json
-```
+   ```bash
+   bbp init --root . --name "<name>" --mission "<mission>" \
+     --profile standard --phase discover \
+     --stack "<stack1>" --stack "<stack2>" --constraint "<c1>" \
+     --deliverable "D-x:Title:Why:Acceptance1;Acceptance2" \
+     --test-command "pytest" --json
+   ```
 
 5. **Show the result:** the profile's active personas and the next step (`/build-phase`).
 

@@ -12,44 +12,44 @@ description: Break a deliverable into work packages. Spawns the Dev Orchestrator
 3. **Show the user the proposed list**: title, executor, tier, risk, sensitivity tags, autonomy, and the gates each will need. Accept edits.
 4. **Run each command:**
 
-```bash
-bbp package --root . --title "<imperative title>" --workstream backend --deliverable D-auth \
-  --tier 2 --executor build-backend-sme --spec "<precise spec, one line>" \
-  --file "src/auth/login.py" --accept "tests pass" --accept "wrong password returns 401" \
-  --risk medium --sensitive auth --sensitive pii --phase build --autonomy manual --json
-```
+   ```bash
+   bbp package --root . --title "<imperative title>" --workstream backend --deliverable D-auth \
+     --tier 2 --executor build-backend-sme --spec "<precise spec, one line>" \
+     --file "src/auth/login.py" --accept "tests pass" --accept "wrong password returns 401" \
+     --risk medium --sensitive auth --sensitive pii --phase build --autonomy manual --json
+   ```
 
    For more than three packages, write them to one YAML file and create them together. Every entry is checked before any is written, and entries can depend on each other by `key`, so order and renumbering are not your problem:
 
-```yaml
-- key: decide-merges
-  title: Decide which Dependabot PRs are safe to merge
-  workstream: devops
-  deliverable: D-debt
-  tier: 2
-  executor: build-devops-sme
-  spec: "..."
-  files: [docs/debt/merge-decision.md]
-  accept: ["Every open PR is listed with a decision"]
-- key: do-merges
-  title: Merge the approved PRs
-  depends_on: [decide-merges]
-  approve_before_start: true
-  sensitive: [deps, public]
-  # ...same required fields
-```
+   ```yaml
+   - key: decide-merges
+     title: Decide which Dependabot PRs are safe to merge
+     workstream: devops
+     deliverable: D-debt
+     tier: 2
+     executor: build-devops-sme
+     spec: "..."
+     files: [docs/debt/merge-decision.md]
+     accept: ["Every open PR is listed with a decision"]
+   - key: do-merges
+     title: Merge the approved PRs
+     depends_on: [decide-merges]
+     approve_before_start: true
+     sensitive: [deps, public]
+     # ...same required fields
+   ```
 
-```bash
-bbp package --root . --from-file plan.yml --dry-run --json   # check
-bbp package --root . --from-file plan.yml --json             # create
-```
+   ```bash
+   bbp package --root . --from-file plan.yml --dry-run --json   # check
+   bbp package --root . --from-file plan.yml --json             # create
+   ```
 
 5. **Standing facts.** Anything every executor and reviewer needs that is not in the code (which repos are live, which are public, naming rules, what "latest run" means) goes in once, and every brief includes it:
 
-```bash
-bbp facts add --root . "Public repos: BRAINS-A11Y, BRAINS-template-repo"
-bbp facts show --root .
-```
+   ```bash
+   bbp facts add --root . "Public repos: BRAINS-A11Y, BRAINS-template-repo"
+   bbp facts show --root .
+   ```
 
    Do not write "see the lists in the brief" in a spec unless the list is in the standing facts or in that spec.
 
@@ -61,8 +61,8 @@ bbp facts show --root .
 |---|---|
 | `--tier 1` | Mechanical work (at most 3 files, one transformation, no design decision). Gates: orchestrator review, QA |
 | `--tier 2` | Judgement work. Gates: code review, QA |
-| `--sensitive auth|data|secrets|deps|infra` | Adds the security gate |
-| `--sensitive pii|payments` | Adds security and privacy gates |
+| `--sensitive auth\|data\|secrets\|deps\|infra` | Adds the security gate |
+| `--sensitive pii\|payments` | Adds security and privacy gates |
 | `--sensitive ai` / `ui` / `architecture` | Adds the AI, accessibility or architecture review |
 | `--sensitive public` | Outward-facing work (public repos, anything published or sent): adds a named person's approval |
 | `--risk high` | Adds a named person's approval (`regulated` profile: also `medium`) |

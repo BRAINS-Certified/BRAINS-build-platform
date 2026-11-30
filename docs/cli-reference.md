@@ -943,4 +943,3 @@ Brought across from `main` when the 0.2 line was reconciled with it.
 | `bbp dispatch ... --force` | Dispatch past the Debug SME refusal. Only for environmental failures |
 
 Every work package has a `failures` count. These increment it: tests that fail or time out at `submit`, a tier-1 dispatch error, a local-engine review reject or request-changes, a failed `git apply`, and `transition --failure`. At 2, `bbp dispatch` refuses with exit 7 and names `build-debug-sme`; re-assign with `bbp edit --wp WP --executor build-debug-sme --reason "..."`.
-
