@@ -14,7 +14,7 @@ from pathlib import Path
 import click
 from jinja2 import Template, select_autoescape
 
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.paths import find_brains_build_root, state_dir
 
 _VALID_ID = re.compile(r"^build-[a-z][a-z0-9-]+[a-z0-9]$")
@@ -139,8 +139,9 @@ def register_cmd(root, persona_id, tier, description, mission, when_invoked,
 
 @persona_group.command("list")
 @click.option("--root", type=click.Path(file_okay=False), default=None)
+@click.option("--profile-only", is_flag=True, help="Only personas in the project's profile.")
 @click.option("--json", "as_json", is_flag=True)
-def list_cmd(root, as_json):
+def list_cmd(root, profile_only, as_json):
     """List all available personas (project-local + globally installed)."""
     root_path = Path(root).resolve() if root else find_brains_build_root()
     local = sorted((_local_personas_dir(root_path)).glob("*.md")) if _local_personas_dir(root_path).exists() else []
@@ -156,13 +157,26 @@ def list_cmd(root, as_json):
             continue  # local overrides global
         entries.append({"id": path.stem, "scope": "global", "path": str(path)})
 
-    payload = {"ok": True, "count": len(entries), "personas": entries}
+    profile_name, in_profile = None, set()
+    try:
+        from build_platform import lifecycle  # noqa: PLC0415
+        from build_platform.state import load_config  # noqa: PLC0415
+        profile_name = load_config(root_path).profile
+        in_profile = set(lifecycle.profile(profile_name)["personas"])
+    except Exception:  # noqa: BLE001 - listing must work without a readable config
+        pass
+    for e in entries:
+        e["in_profile"] = e["id"] in in_profile
+    if profile_only:
+        entries = [e for e in entries if e["in_profile"]]
+
+    payload = {"ok": True, "count": len(entries), "profile": profile_name, "personas": entries}
     if as_json:
         echo(json.dumps(payload))
     else:
-        echo(f"{len(entries)} personas:")
+        echo(f"{len(entries)} personas (* = in this project's '{profile_name}' profile):")
         for e in entries:
-            echo(f"  [{e['scope']:6}] {e['id']}")
+            echo(f"  {'*' if e['in_profile'] else ' '} [{e['scope']:6}] {e['id']}")
 
 
 @persona_group.command("install")

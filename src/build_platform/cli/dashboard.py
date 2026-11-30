@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.paths import find_brains_build_root
 from build_platform.render_dashboard import (
     render_dashboard,
@@ -26,6 +26,13 @@ def dashboard_cmd(root, fmt, as_json):
         paths["md"] = render_dashboard(root_path)
     if fmt in ("html", "both"):
         paths["html"] = render_dashboard_html(root_path)
+
+    # Keep the web console in step with the dashboard; it must never block it.
+    try:
+        from build_platform.console import render_console  # noqa: PLC0415
+        paths["console"] = render_console(root_path)
+    except Exception:  # noqa: BLE001
+        pass
 
     payload = {
         "ok": True,

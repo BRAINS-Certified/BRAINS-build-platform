@@ -55,5 +55,7 @@ def test_init_seeds_a_debug_workstream(tmp_path: Path):
     ])
     assert result.exit_code == 0, result.output
     by_id = {w.id: w for w in load_workstreams(tmp_path)}
-    assert set(by_id) == {"backend", "frontend", "qa", "debug", "security", "devops"}
+    # v0.2: the default (standard) profile's lanes, with the Debug SME's `debug` lane.
+    assert "debug" in by_id
+    assert {"backend", "frontend", "qa", "security", "devops"} <= set(by_id)
     assert by_id["debug"].owner_persona == "build-debug-sme"

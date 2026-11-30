@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Build Console</title>
+<style>
+:root {
+  --ground: #f2f3f3; --surface: #ffffff; --sunk: #e9ebeb; --line: #d3d7d7;
+  --ink: #14181a; --ink-2: #47504f; --ink-3: #6b7574;
+  --accent: #d99518; --accent-ink: #7a4f00; --link: #1d6f74;
+  --ok: #1b6e45; --ok-bg: #dff1e7; --warn: #9a4a06; --warn-bg: #fbe8d0;
+  --bad: #a8231c; --bad-bg: #f9dedb; --mute-bg: #e6e9e9; --info: #1d6f74; --info-bg: #d9eeef;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0a0a0a; --surface: #151717; --sunk: #1d2020; --line: #2e3333;
+    --ink: #eceeed; --ink-2: #b4bcba; --ink-3: #8a9492;
+    --accent: #d99518; --accent-ink: #f0b84a; --link: #6cc5ca;
+    --ok: #6fd3a0; --ok-bg: #12311f; --warn: #f1a865; --warn-bg: #3a2408;
+    --bad: #f28b82; --bad-bg: #3d1513; --mute-bg: #262a2a; --info: #6cc5ca; --info-bg: #0f2f31;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0a0a0a; --surface: #151717; --sunk: #1d2020; --line: #2e3333;
+  --ink: #eceeed; --ink-2: #b4bcba; --ink-3: #8a9492;
+  --accent: #d99518; --accent-ink: #f0b84a; --link: #6cc5ca;
+  --ok: #6fd3a0; --ok-bg: #12311f; --warn: #f1a865; --warn-bg: #3a2408;
+  --bad: #f28b82; --bad-bg: #3d1513; --mute-bg: #262a2a; --info: #6cc5ca; --info-bg: #0f2f31;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums; }
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+h2 { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--ink-2); margin: 28px 0 10px; }
+h2:first-child { margin-top: 0; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px 48px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+  padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; }
+.bar strong { color: var(--ink); letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; }
+.bar .mark { width: 10px; height: 10px; background: var(--accent); display: inline-block;
+  margin-right: 8px; }
+.bar select { font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
+.bar .push { margin-left: auto; }
+.head { padding: 20px 0 0; display: grid; gap: 14px; }
+.head .mission { color: var(--ink-2); max-width: 70ch; margin: 4px 0 0; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 3px;
+  font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap;
+  background: var(--mute-bg); color: var(--ink-2); border: 1px solid transparent; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.info { background: var(--info-bg); color: var(--info); }
+.pill.wait { background: transparent; border: 1px dashed var(--line); color: var(--ink-3); }
+.pill.plain { background: transparent; border-color: var(--line); font-weight: 500; }
+.track { list-style: none; margin: 0; padding: 0; display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.track li { padding: 7px 8px 6px; border-top: 3px solid var(--line); font-size: 12px;
+  color: var(--ink-3); overflow-wrap: anywhere; }
+.track li.done { border-top-color: var(--ink-3); color: var(--ink-2); }
+.track li.current { border-top-color: var(--accent); color: var(--ink); font-weight: 650;
+  background: var(--surface); }
+.track li span { display: block; font-size: 11px; font-weight: 500; color: var(--ink-3); }
+.tabs { display: flex; gap: 2px; margin: 18px 0 0; border-bottom: 1px solid var(--line);
+  overflow-x: auto; }
+.tabs button { font: inherit; font-weight: 600; color: var(--ink-2); background: none; border: 0;
+  border-bottom: 3px solid transparent; padding: 9px 14px 7px; cursor: pointer; white-space: nowrap; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tabs .n { font-weight: 500; color: var(--ink-3); margin-left: 4px; }
+.panel { padding-top: 22px; }
+.no-js-title { display: block; }
+.js .tabs { display: flex; } .tabs { display: none; }
+.js .panel[hidden] { display: none; }
+.js .no-js-title { display: none; }
+.js .proj[hidden] { display: none; }
+.attn { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line);
+  background: var(--surface); border-radius: 4px; }
+.attn li { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px;
+  border-top: 1px solid var(--line); }
+.attn li:first-child { border-top: 0; }
+.attn .pill { flex: none; min-width: 64px; justify-content: center; }
+.quiet { color: var(--ink-3); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+  padding: 10px 12px; }
+.tile .k { font-size: 12px; color: var(--ink-3); }
+.tile .v { font-size: 24px; font-weight: 650; line-height: 1.2; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--ink-3); }
+.tile .s { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--surface); }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 10px; border-top: 1px solid var(--line);
+  vertical-align: top; }
+thead th { border-top: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--ink-3); font-weight: 600; background: var(--sunk); white-space: nowrap; }
+td.num, th.num { text-align: right; }
+td.id { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+td .sub { display: block; color: var(--ink-3); font-size: 12px; }
+.gates { display: flex; flex-wrap: wrap; gap: 4px; }
+.prog { display: grid; grid-template-columns: minmax(0, 1fr) 150px 70px; gap: 12px;
+  align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+.prog:first-child { border-top: 0; }
+.meter { height: 8px; background: var(--sunk); border-radius: 2px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--info); }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; align-items: center; }
+.filters label { font-size: 12px; color: var(--ink-3); display: inline-flex; gap: 6px;
+  align-items: center; }
+.filters select { font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
+.check { list-style: none; margin: 0; padding: 0; }
+.check li { padding: 6px 12px; border-top: 1px solid var(--line); display: flex; gap: 10px; }
+.check li:first-child { border-top: 0; }
+.check code { flex: none; color: var(--ink-3); min-width: 130px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.note { color: var(--ink-2); font-size: 12.5px; max-width: 80ch; border-left: 3px solid var(--line);
+  padding: 2px 0 2px 10px; margin: 0 0 14px; }
+details { border: 1px solid var(--line); border-radius: 4px; background: var(--surface);
+  margin-bottom: 6px; }
+summary { padding: 8px 12px; cursor: pointer; font-weight: 600; }
+summary .n { font-weight: 500; color: var(--ink-3); margin-left: 6px; }
+details table { border-top: 1px solid var(--line); }
+.clip { max-width: 46ch; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .prog { grid-template-columns: 1fr 70px; } .prog .meter { grid-column: 1 / -1; order: 3; }
+  .track { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) { .meter i { transition: width .2s; } }
+</style>
+</head>
+<body>
+{% macro verdict_pill(g) -%}
+{%- if g.verdict == 'pass' -%}<span class="pill ok" title="{{ g.label }}: passed by {{ g.by }} at {{ g.at|when }}">{{ g.gate }} ✓</span>
+{%- elif g.verdict == 'advisory' -%}<span class="pill ok" title="{{ g.label }}: passed with advisories by {{ g.by }} at {{ g.at|when }}">{{ g.gate }} ✓*</span>
+{%- elif g.verdict == 'fail' -%}<span class="pill bad" title="{{ g.label }}: failed by {{ g.by }} at {{ g.at|when }}">{{ g.gate }} ✗</span>
+{%- else -%}<span class="pill wait" title="{{ g.label }}: no verdict yet">{{ g.gate }} …</span>
+{%- endif -%}
+{%- endmacro %}
+{% macro state_pill(s) -%}
+{%- set cls = {'done': 'ok', 'blocked': 'bad', 'in_review': 'warn', 'dispatched': 'info'}.get(s, 'plain') -%}
+<span class="pill {{ cls }}">{{ s|replace('_', ' ') }}</span>
+{%- endmacro %}
+{% macro status_pill(s) -%}
+{%- set cls = {'met': 'ok', 'partial': 'warn', 'not-met': 'bad'}.get(s, 'plain') -%}
+<span class="pill {{ cls }}">{{ {'met': 'met', 'partial': 'partial', 'not-met': 'not met', 'n/a': 'n/a'}.get(s, s) }}</span>
+{%- endmacro %}
+{% macro sev_pill(s) -%}
+{%- set cls = {'sev1': 'bad', 'sev2': 'warn', 'sev3': 'info'}.get(s, 'plain') -%}
+<span class="pill {{ cls }}">{{ s or 'untriaged' }}</span>
+{%- endmacro %}
+
+<div class="wrap">
+<div class="bar">
+  <span><span class="mark"></span><strong>Build Console</strong></span>
+  {% if projects|length > 1 %}
+  <label>Project
+    <select id="proj-switch" aria-label="Project">
+      {% for d in projects %}<option value="p{{ loop.index0 }}">{{ d.project.name }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <span class="push">Generated {{ generated|when }} UTC</span>
+</div>
+
+{% if errors %}
+<h2 style="margin-top:16px">Projects that could not be read</h2>
+<ul class="attn">
+  {% for e in errors %}<li><span class="pill bad">error</span><span><code>{{ e.path }}</code> {{ e.error }}</span></li>{% endfor %}
+</ul>
+{% endif %}
+{% if not projects %}<p class="quiet" style="margin-top:24px">No projects to show. Register one with <code>bbp portfolio register</code>.</p>{% endif %}
+
+{% for d in projects %}
+{% set pid = 'p' ~ loop.index0 %}
+{% set s = d.support %}
+<section class="proj" id="{{ pid }}">
+  <header class="head">
+    <div>
+      <h1>{{ d.project.name }}</h1>
+      <p class="mission">{{ d.project.mission }}</p>
+    </div>
+    <div class="facts">
+      <span class="pill plain" title="{{ d.profile.for }}">profile: {{ d.profile.title }}</span>
+      {% if d.ledger.ok %}<span class="pill ok">ledger intact · {{ d.ledger.records }} records</span>
+      {% else %}<span class="pill bad">ledger: {{ d.ledger.problems|length }} problem(s)</span>{% endif %}
+      {% if d.enforced %}<span class="pill ok">gates enforced</span>
+      {% else %}<span class="pill warn">gates advisory only</span>{% endif %}
+      {% if d.attention %}<span class="pill {{ 'bad' if d.attention[0].level == 'critical' else 'warn' }}">{{ d.attention|length }} need attention</span>
+      {% else %}<span class="pill ok">nothing needs attention</span>{% endif %}
+    </div>
+    <ol class="track" aria-label="Lifecycle phase">
+      {% for p in d.phase.track %}
+      <li class="{{ p.status }}"{% if p.status == 'current' %} aria-current="step"{% endif %}>{{ p.title }}<span>{{ {'done': 'complete', 'current': 'current phase', 'ahead': 'ahead'}[p.status] }}</span></li>
+      {% endfor %}
+    </ol>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="{{ d.project.name }} views">
+    <button role="tab" data-tab="overview" aria-selected="true">Overview{% if d.attention %}<span class="n">{{ d.attention|length }}</span>{% endif %}</button>
+    <button role="tab" data-tab="delivery" aria-selected="false">Delivery<span class="n">{{ d.work_packages|length }}</span></button>
+    <button role="tab" data-tab="governance" aria-selected="false">Governance</button>
+    <button role="tab" data-tab="support" aria-selected="false">Support{% if s.enabled %}<span class="n">{{ s.tickets.open }}</span>{% endif %}</button>
+    <button role="tab" data-tab="team" aria-selected="false">Team</button>
+  </div>
+
+  <div class="panel" data-panel="overview" role="tabpanel">
+    <h2>Needs attention</h2>
+    {% if d.attention %}
+    <ul class="attn">
+      {% for a in d.attention %}
+      <li><span class="pill {{ 'bad' if a.level == 'critical' else 'warn' }}">{{ 'act now' if a.level == 'critical' else 'review' }}</span><span>{{ a.text }} <span class="quiet">· {{ a.tab }}</span></span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="quiet">Nothing is blocked, overridden, breached or overdue.</p>{% endif %}
+
+    <h2>At a glance</h2>
+    <div class="tiles">
+      <div class="tile"><div class="k">Work packages done</div><div class="v">{{ d.tiles.wps_by_state.done }}<small> / {{ d.tiles.wps_total }}</small></div>
+        <div class="s">{{ d.tiles.wps_by_state.in_review }} in review · {{ d.tiles.wps_by_state.dispatched }} running · {{ d.tiles.wps_by_state.defined }} waiting</div></div>
+      <div class="tile"><div class="k">Blocked</div><div class="v">{{ d.tiles.wps_by_state.blocked }}</div><div class="s">work packages</div></div>
+      <div class="tile"><div class="k">Deliverables done</div><div class="v">{{ d.tiles.deliverables_done }}<small> / {{ d.tiles.deliverables_total }}</small></div><div class="s">phase: {{ d.phase.title }}</div></div>
+      <div class="tile"><div class="k">Open tickets</div><div class="v">{{ d.tiles.tickets_open if d.tiles.tickets_open is not none else '–' }}</div><div class="s">{{ 'support on' if s.enabled else 'support not switched on' }}</div></div>
+      <div class="tile"><div class="k">Open incidents</div><div class="v">{{ d.tiles.incidents_open if d.tiles.incidents_open is not none else '–' }}</div><div class="s">{% if s.enabled %}{{ s.incidents.last_90d }} in 90 days{% else %}&nbsp;{% endif %}</div></div>
+      <div class="tile"><div class="k">Controls met</div><div class="v">{{ d.governance.counts.get('met', 0) }}<small> / {{ d.governance.controls|length }}</small></div><div class="s">{{ d.governance.overrides|length }} override(s)</div></div>
+    </div>
+
+    <h2>Deliverables</h2>
+    {% if d.deliverables %}
+    <div class="scroll">
+      {% for x in d.deliverables %}
+      <div class="prog">
+        <div><span class="mono">{{ x.id }}</span> {{ x.title }}<span class="quiet"> · {{ x.shown_state }}</span></div>
+        <div class="meter" role="img" aria-label="{{ x.pct }} percent"><i style="width: {{ x.pct }}%"></i></div>
+        <div class="num" style="text-align:right">{{ x.wps_done }} / {{ x.wps_total }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}<p class="quiet">No deliverables defined.</p>{% endif %}
+  </div>
+
+  <div class="panel" data-panel="delivery" role="tabpanel">
+    <h2 class="no-js-title">Delivery</h2>
+    <h2>Work packages</h2>
+    {% if d.work_packages %}
+    <div class="filters">
+      <label>State <select data-filter="state"><option value="">all</option>{% for st in ['blocked', 'in_review', 'dispatched', 'defined', 'done'] %}<option value="{{ st }}">{{ st|replace('_', ' ') }}</option>{% endfor %}</select></label>
+      <label>Deliverable <select data-filter="deliverable"><option value="">all</option>{% for x in d.deliverables %}<option value="{{ x.id }}">{{ x.id }}</option>{% endfor %}</select></label>
+      <span class="quiet" data-count></span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>ID</th><th>Work package</th><th>Deliverable</th><th>Phase</th><th class="num">Tier</th><th>Executor</th><th>Risk</th><th>Autonomy</th><th>State</th><th>Gates</th></tr></thead>
+        <tbody>
+          {% for w in d.work_packages %}
+          <tr data-state="{{ w.state }}" data-deliverable="{{ w.deliverable }}">
+            <td class="id">{{ w.id }}</td>
+            <td class="clip">{{ w.title }}{% if w.sensitive %}<span class="sub">sensitive: {{ w.sensitive|join(', ') }}</span>{% endif %}</td>
+            <td class="id">{{ w.deliverable }}</td>
+            <td>{{ w.phase }}</td>
+            <td class="num">{{ w.tier }}</td>
+            <td class="mono">{{ w.executor }}</td>
+            <td><span class="pill {{ {'high': 'bad', 'medium': 'warn'}.get(w.risk, 'plain') }}">{{ w.risk }}</span></td>
+            <td>{{ w.autonomy }}</td>
+            <td>{{ state_pill(w.state) }}{% if w.overridden %} <span class="pill warn" title="A gate was overridden on this work package">override</span>{% endif %}</td>
+            <td><div class="gates">{% for g in w.gates %}{{ verdict_pill(g) }}{% endfor %}</div></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="quiet">No work packages yet. Break a deliverable down with <code>/build-package</code>.</p>{% endif %}
+
+    <h2>To leave {{ d.phase.title }}</h2>
+    <p class="note">{{ d.phase.purpose }} Lead: <code>{{ d.phase.lead }}</code>. Each item must be met or waived, and a named person approves the move.</p>
+    {% if d.phase.exit %}
+    <div class="scroll"><ul class="check">
+      {% for i in d.phase.exit %}<li><code>{{ i.id }}</code><span>{{ i.text }}</span></li>{% endfor %}
+    </ul></div>
+    {% else %}<p class="quiet">This is the final phase.</p>{% endif %}
+  </div>
+
+  <div class="panel" data-panel="governance" role="tabpanel">
+    <h2 class="no-js-title">Governance</h2>
+    <h2>Controls</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Control</th><th>Status</th><th>Finding</th></tr></thead>
+        <tbody>
+          {% for c in d.governance.controls %}
+          <tr><td><span class="mono">{{ c.id }}</span> {{ c.title }}<span class="sub clip">{{ c.how }}</span></td><td>{{ status_pill(c.status) }}</td><td>{{ c.detail }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Framework references</h2>
+    <p class="note">{{ d.governance.disclaimer }}</p>
+    {% for fw in d.governance.frameworks.values() %}
+    <details>
+      <summary>{{ fw.name }}<span class="n">{{ fw.clauses|length }} clauses</span></summary>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Clause</th><th>Evidenced by</th></tr></thead>
+        <tbody>{% for clause, ids in fw.clauses|dictsort %}<tr><td>{{ clause }}</td><td class="mono">{{ ids|join(', ') }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+    {% endfor %}
+
+    <div class="cols">
+      <div>
+        <h2>Override register</h2>
+        {% if d.governance.overrides %}
+        <div class="scroll"><table>
+          <thead><tr><th>When</th><th>Who</th><th>Work package</th><th>Skipped</th><th>Reason</th></tr></thead>
+          <tbody>{% for o in d.governance.overrides %}<tr><td>{{ o.at|when }}</td><td class="mono">{{ o.by }}</td><td class="id">{{ o.wp_id or '' }}</td><td>{{ o.skipped|join(', ') }}</td><td class="clip">{{ o.reason }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% else %}<p class="quiet">No gates have been overridden.</p>{% endif %}
+      </div>
+      <div>
+        <h2>Phase history</h2>
+        {% if d.phase.history %}
+        <div class="scroll"><table>
+          <thead><tr><th>When</th><th>Move</th><th>Approved by</th><th>Waived</th></tr></thead>
+          <tbody>{% for p in d.phase.history %}<tr><td>{{ p.at|when }}</td><td>{{ p.from }} → {{ p.to }}</td><td class="mono">{{ p.by }}</td><td class="clip">{% for w in p.waived %}{{ w.id }}: {{ w.reason }}{% if not loop.last %}; {% endif %}{% else %}<span class="quiet">none</span>{% endfor %}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% else %}<p class="quiet">No phase changes recorded; the project is in its first phase.</p>{% endif %}
+      </div>
+    </div>
+
+    <h2>Models and cost</h2>
+    {% if d.governance.usage %}
+    <div class="scroll"><table>
+      <thead><tr><th>Persona</th><th>Model</th><th class="num">Entries</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cost (USD)</th></tr></thead>
+      <tbody>{% for u in d.governance.usage %}<tr><td class="mono">{{ u.persona }}</td><td class="mono">{{ u.model }}</td><td class="num">{{ u.entries }}</td><td class="num">{{ '{:,}'.format(u.tokens_in) }}</td><td class="num">{{ '{:,}'.format(u.tokens_out) }}</td><td class="num">{{ '%.4f'|format(u.cost_usd) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="quiet" style="margin-top:6px">Tokens and cost are recorded only where the platform can observe them (local-model dispatches). Subagent work shows as zero.</p>
+    {% else %}<p class="quiet">No dispatches recorded yet.</p>{% endif %}
+
+    <h2>Recent ledger activity</h2>
+    {% if d.governance.activity %}
+    <div class="scroll"><table>
+      <thead><tr><th class="num">#</th><th>When</th><th>Who</th><th>Event</th><th>Work package</th><th>Detail</th></tr></thead>
+      <tbody>{% for r in d.governance.activity %}<tr><td class="num">{{ r.seq }}</td><td>{{ r.at|when }}</td><td class="mono">{{ r.actor }}</td><td class="mono">{{ r.kind }}</td><td class="id">{{ r.wp_id or '' }}</td><td class="clip">{{ r.what }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="quiet" style="margin-top:6px">Head hash <code>{{ (d.ledger.head or '')[:16] }}</code> · {{ d.ledger.files_checked }} recorded file(s) re-hashed.</p>
+    {% else %}<p class="quiet">The ledger is empty.</p>{% endif %}
+  </div>
+
+  <div class="panel" data-panel="support" role="tabpanel">
+    <h2 class="no-js-title">Support</h2>
+    {% if not s.enabled %}
+    <p class="quiet">Support is not switched on for this project. Run <code>bbp support init</code> when it is ready to take tickets.</p>
+    {% else %}
+    <div class="tiles">
+      <div class="tile"><div class="k">Open tickets</div><div class="v">{{ s.tickets.open }}</div><div class="s">{{ s.tickets.untriaged }} untriaged{% if s.tickets.oldest_open_days is not none %} · oldest {{ s.tickets.oldest_open_days }} d{% endif %}</div></div>
+      <div class="tile"><div class="k">Target breaches</div><div class="v">{{ s.tickets.respond_breached + s.tickets.resolve_breached }}</div><div class="s">{{ s.tickets.respond_breached }} response · {{ s.tickets.resolve_breached }} resolution</div></div>
+      <div class="tile"><div class="k">Responded on time</div><div class="v">{% if s.sla.respond_met_pct is not none %}{{ s.sla.respond_met_pct }}<small>%</small>{% else %}–{% endif %}</div><div class="s">last 90 days</div></div>
+      <div class="tile"><div class="k">Resolved on time</div><div class="v">{% if s.sla.resolve_met_pct is not none %}{{ s.sla.resolve_met_pct }}<small>%</small>{% else %}–{% endif %}</div><div class="s">last 90 days</div></div>
+      <div class="tile"><div class="k">Open incidents</div><div class="v">{{ s.incidents.open }}</div><div class="s">{{ s.incidents.awaiting_review }} awaiting review</div></div>
+      <div class="tile"><div class="k">Time to resolve</div><div class="v">{% if s.incidents.mttr_hours is not none %}{{ s.incidents.mttr_hours|hours }}{% else %}–{% endif %}</div><div class="s">incident average, 90 days</div></div>
+    </div>
+
+    <h2>Ticket queue</h2>
+    {% if s.tickets.rows %}
+    <div class="scroll"><table>
+      <thead><tr><th>ID</th><th>Ticket</th><th>Severity</th><th>State</th><th>Assignee</th><th class="num">Age</th><th>Resolve by</th><th>Targets</th></tr></thead>
+      <tbody>
+        {% for t in s.tickets.rows %}
+        <tr><td class="id">{{ t.id }}</td><td class="clip">{{ t.title }}<span class="sub">{{ t.category }}</span></td><td>{{ sev_pill(t.severity) }}</td><td>{{ t.state|replace('_', ' ') }}</td><td class="mono">{{ t.assignee or '' }}</td><td class="num">{{ t.age_hours|hours }}</td><td>{{ t.resolve_due|when }}</td>
+          <td>{% if t.respond_breached %}<span class="pill bad">response late</span> {% endif %}{% if t.resolve_breached %}<span class="pill bad">resolution late</span>{% endif %}{% if not t.respond_breached and not t.resolve_breached %}<span class="pill ok">on target</span>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="quiet">No open tickets.</p>{% endif %}
+
+    <h2>Incidents</h2>
+    {% if s.incidents.rows %}
+    <div class="scroll"><table>
+      <thead><tr><th>ID</th><th>Incident</th><th>Severity</th><th>State</th><th>Opened</th><th>Resolved</th><th>Lead</th><th>Follow-up</th></tr></thead>
+      <tbody>
+        {% for i in s.incidents.rows %}
+        <tr><td class="id">{{ i.id }}</td><td class="clip">{{ i.title }}</td><td>{{ sev_pill(i.severity) }}</td>
+          <td><span class="pill {{ {'open': 'bad', 'mitigated': 'warn', 'resolved': 'warn', 'reviewed': 'ok'}.get(i.state, 'plain') }}">{{ 'needs review' if i.state == 'resolved' else i.state }}</span></td>
+          <td>{{ i.opened_at|when }}</td><td>{{ i.resolved_at|when }}</td><td class="mono">{{ i.commander or '' }}</td><td class="mono">{{ i.follow_up_wps|join(', ') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="quiet">No incidents on record.</p>{% endif %}
+
+    <h2>Maintenance schedule</h2>
+    {% if s.maintenance.rows %}
+    <div class="scroll"><table>
+      <thead><tr><th>Task</th><th>Owner</th><th class="num">Every</th><th>Last done</th><th>Result</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for m in s.maintenance.rows %}
+        <tr><td><span class="mono">{{ m.id }}</span> {{ m.title }}</td><td class="mono">{{ m.owner_persona }}</td><td class="num">{{ m.cadence_days }} d</td><td>{{ m.last_done_at|when or 'never' }}</td><td>{{ m.last_result or '' }}</td>
+          <td>{% if m.never_done %}<span class="pill warn">never done</span>{% elif m.due %}<span class="pill bad">{{ m.days_overdue|round(0)|int }} d overdue</span>{% else %}<span class="pill ok">in date</span>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="quiet">No maintenance tasks scheduled.</p>{% endif %}
+    {% endif %}
+  </div>
+
+  <div class="panel" data-panel="team" role="tabpanel">
+    <h2 class="no-js-title">Team</h2>
+    <p class="note">Profile <strong>{{ d.profile.title }}</strong>{% if d.profile.for %}: {{ d.profile.for }}{% endif %}</p>
+    <div class="cols">
+      {% for g in d.team %}
+      <div>
+        <h2>{{ g.area }}</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Persona</th><th class="num">Work packages</th></tr></thead>
+          <tbody>{% for p in g.personas %}<tr><td class="mono">{{ p.persona }}{% if not p.in_profile %} <span class="pill plain" title="Used on this project but not part of the profile">outside profile</span>{% endif %}</td><td class="num">{{ p.wps }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endfor %}
+</div>
+
+<script>
+(function () {
+  document.documentElement.classList.add('js');
+  var projects = Array.prototype.slice.call(document.querySelectorAll('.proj'));
+  projects.forEach(function (proj, idx) {
+    if (idx > 0) proj.hidden = true;
+    var tabs = proj.querySelectorAll('[role="tab"]');
+    var panels = proj.querySelectorAll('.panel');
+    function show(name) {
+      tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === name)); });
+      panels.forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+    }
+    tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.dataset.tab); }); });
+    show('overview');
+    var filters = proj.querySelectorAll('[data-filter]');
+    var rows = proj.querySelectorAll('tr[data-state]');
+    var count = proj.querySelector('[data-count]');
+    function apply() {
+      var shown = 0;
+      rows.forEach(function (r) {
+        var ok = true;
+        filters.forEach(function (f) { if (f.value && r.dataset[f.dataset.filter] !== f.value) ok = false; });
+        r.hidden = !ok; if (ok) shown++;
+      });
+      if (count) count.textContent = shown + ' of ' + rows.length + ' shown';
+    }
+    filters.forEach(function (f) { f.addEventListener('change', apply); });
+    if (rows.length) apply();
+  });
+  var sw = document.getElementById('proj-switch');
+  if (sw) sw.addEventListener('change', function () {
+    projects.forEach(function (p) { p.hidden = p.id !== sw.value; });
+  });
+})();
+</script>
+</body>
+</html>

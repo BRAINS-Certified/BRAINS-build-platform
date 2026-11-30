@@ -4,8 +4,6 @@ Every `build-*` skill is a thin orchestration layer that calls one of these CLI 
 
 All CLIs accept `--root <path>` (defaults to `.brains-build/` discovered upward from cwd) and `--json` (machine-readable output). All emit non-zero exit codes on error and a `{"error": "..."}` JSON payload when `--json` is set.
 
-**Output encoding.** Files under `.brains-build/` are UTF-8 and stay typeset. Terminal output goes through `build_platform.console.echo`, which checks what the destination stream can actually encode: on a UTF-8 terminal the text is emitted verbatim, and on a legacy Windows code page (cp1252, cp437) characters that code page lacks are transliterated to ASCII — `—` to `--`, `→` to `->`, `✓` to `OK`. Only the terminal copy degrades. Anything not covered by the table falls back to ASCII rather than emitting replacement characters, so `--json` output stays parseable on any console. New CLI code should call `console.echo`, not `click.echo`; `--help` text is printed by Click itself and so must stay ASCII at the source.
-
 ---
 
 ## `python -m build_platform.cli.init`
@@ -37,47 +35,9 @@ python -m build_platform.cli.init `
 
 **Output (success):** `{"ok": true, "message": "...", "root": "..."}`
 
-**Writes:** `.brains-build/project.yml`, `deliverables.yml`, `workstreams.yml` (6 default workstreams), `config.yml`, empty `work-packages.jsonl`, seeded `decisions.md`.
+**Writes:** `.brains-build/project.yml`, `deliverables.yml`, `workstreams.yml` (5 default workstreams), `config.yml`, empty `work-packages.jsonl`, seeded `decisions.md`.
 
 **Exit codes:** `0` success · `1` already initialized · `2` malformed deliverable format.
-
----
-
-## `python -m build_platform.cli.adopt`
-
-Survey an existing codebase so a build project can be defined over it. Where `init` is greenfield (you
-say what you want, it scaffolds), `adopt` runs the other direction — the code already exists and the
-spec has to be recovered from it.
-
-This CLI emits **facts only**: no LLM call, no inference about intent, no mutation of the surveyed
-code. Turning the survey into deliverables is `build-business-analyst`'s job, and confirming them is
-the user's. See the `build-adopt` skill for the full flow.
-
-```powershell
-python -m build_platform.cli.adopt --root .
-python -m build_platform.cli.adopt --root . --json
-python -m build_platform.cli.adopt --root . --no-write
-```
-
-**Options:**
-
-| Option | Default | Description |
-|---|---|---|
-| `--root` | `.` | Root of the codebase to survey |
-| `--write` / `--no-write` | `--write` | Write `survey.json` + `survey.md` under `.brains-build/adopt/` |
-| `--json` | off | Emit the full survey as JSON on stdout |
-
-**Surveyed:** file counts by language (with non-code languages excluded from the primary-stack
-guess), dependency manifests, test layout, CI workflows, docs, top-level structure, git signals
-(commit count, contributors, date range, most-changed files), and suggested workstreams with reasons.
-
-File enumeration uses `git ls-files` when available so `.gitignore` is respected, and falls back to a
-filtered walk otherwise — the survey works on a directory that is not a git repository, in which case
-the `git` block reports `is_git_repo: false` rather than failing.
-
-**Output (JSON):** `{"ok": true, "survey": {...}, "written": {"json": "...", "md": "..."}}`
-
-**Exit codes:** `0` success · `1` `--root` is not a directory.
 
 ---
 
@@ -238,9 +198,8 @@ python -m build_platform.cli.dispatch --root . --wp WP-0042 --json
 | Option | Required | Description |
 |---|---|---|
 | `--wp` | yes | WP id to dispatch |
-| `--force` | no | Dispatch past Debug SME escalation (see below) |
 
-**Preconditions:** WP must be in state `defined`. All `depends_on` WPs must be in state `done`. The WP must have fewer than 2 recorded failures, or carry `build-debug-sme` as its executor, or pass `--force`. For tier-1, Ollama must be reachable AND `tier1_default` + `summarizer` models must be pulled.
+**Preconditions:** WP must be in state `defined`. All `depends_on` WPs must be in state `done`. For tier-1, Ollama must be reachable AND `tier1_default` + `summarizer` models must be pulled.
 
 **Output — tier-1:**
 
@@ -283,17 +242,7 @@ python -m build_platform.cli.dispatch --root . --wp WP-0042 --json
 - `retry_backoff_base_seconds: 1.0` — actual backoff is `base * 2**attempt` (1s, 2s, 4s).
 - HTTP status errors (e.g., 4xx, 5xx) are NOT retried — they need user attention.
 
-**Debug SME escalation:**
-
-Every WP carries a `failures` count. At 2, dispatch refuses with exit 7 rather than spending a third identical attempt:
-
-```json
-{"error": "WP-0042 has failed 2 times under build-backend-sme. Hand it to build-debug-sme for diagnosis rather than dispatching a further attempt: python -m build_platform.cli.package_edit --wp WP-0042 --executor build-debug-sme Override with --force."}
-```
-
-Incremented by: tier-1 dispatch failure, `dispatch_reject` (without `--retier`), `dispatch_request_changes`, `git apply --check` failure, `git apply` failure, post-apply test failure, and `transition --failure`. A WP already assigned to `build-debug-sme` never escalates to itself.
-
-**Exit codes:** `0` success · `1` WP not found / wrong state / unmet deps · `2` Ollama preflight failed · `3` dispatch failed · `7` Debug SME escalation required (use `--force` to override).
+**Exit codes:** `0` success · `1` WP not found / wrong state / unmet deps · `2` Ollama preflight failed · `3` dispatch failed.
 
 ---
 
@@ -430,45 +379,6 @@ python -m build_platform.cli.dispatch_reject `
 
 ---
 
-## `python -m build_platform.cli.dispatch_request_changes`
-
-Code-Review SME verdict of `request-changes` on a dispatched diff. Writes the findings verbatim to
-`.brains-build/runs/<wp>/code-review.md`, deletes `proposed.diff`, and returns the WP to `defined`
-so it can be re-dispatched after fixes.
-
-```powershell
-python -m build_platform.cli.dispatch_request_changes --root . `
-  --wp WP-0042 `
-  --findings-file review-notes.txt `
-  --json
-```
-
-**Options:**
-
-| Option | Required | Description |
-|---|---|---|
-| `--wp` | yes | WP id. Must be in state `dispatched` or `in_review` |
-| `--findings-file` | yes | Path to a text file with one finding per line. Blank lines are dropped |
-| `--json` | no | Emit JSON instead of a human line |
-
-**Output:**
-
-```json
-{
-  "ok": true, "wp_id": "WP-0042",
-  "new_state": "defined",
-  "findings_count": 3,
-  "next": "Re-dispatch via /build-dispatch when fixes are in."
-}
-```
-
-The audit entry records `code_review_verdict: "request-changes"` plus the full findings list, and the
-first non-blank finding becomes the WP history event.
-
-**Exit codes:** `0` success · `1` WP not found / wrong state / findings file missing.
-
----
-
 ## `python -m build_platform.cli.scrum`
 
 Assemble the weekly scrum brief and recap stub. The PMO Lead subagent fills in the qualitative sections.
@@ -492,7 +402,7 @@ python -m build_platform.cli.scrum --root . --json
 
 - WPs created / dispatched / done / blocked since last scrum
 - Git commits since the same timestamp (if the project is a git repo)
-- Six empty sections for the PMO Lead to fill: Progress · Blockers · Velocity · Cost · Re-prioritization · Next up
+- Five empty sections for the PMO Lead to fill: Progress · Blockers · Velocity · Re-prioritization · Next up
 
 **Side effects:** Refreshes the dashboard.
 
@@ -564,9 +474,7 @@ python -m build_platform.cli.status --root . --wp WP-0042 --json
 }
 ```
 
-**Output (single WP):** Full WorkPackage as JSON (matches `schemas.WorkPackage`), including the
-`failures` count. When that count has reached the escalation threshold, an extra `escalation` key
-carries the one-line instruction to hand the WP to `build-debug-sme`.
+**Output (single WP):** Full WorkPackage as JSON (matches `schemas.WorkPackage`).
 
 ---
 
@@ -611,7 +519,7 @@ One-way push mirror of WPs + sprints to GitHub Issues + Milestones. Uses your ex
 
 ```powershell
 python -m build_platform.cli.mirror init `
-  --root . --owner shard-BRAINS --repo my-project --json
+  --root . --owner BRAINS-Certified --repo my-project --json
 ```
 
 **Options:** `--owner` (required), `--repo` (required), `--label-prefix` (default `bbp:`), `--disable` (turn the mirror off without losing config).
@@ -633,7 +541,7 @@ Reconciles everything. On first run, seeds platform labels (state-*, tier-1/2, w
 
 ```json
 {
-  "ok": true, "dry_run": true, "repo": "shard-BRAINS/demo",
+  "ok": true, "dry_run": true, "repo": "BRAINS-Certified/demo",
   "labels": {"to_create": ["bbp:state-defined", ...], "already_present": [], "total_target": 14},
   "sprints": [],
   "wps": [{"wp_id": "WP-0001", "issue": null, "action": "create", "state": "defined", "post_action": null}],
@@ -646,7 +554,7 @@ Reconciles everything. On first run, seeds platform labels (state-*, tier-1/2, w
 ```json
 {
   "ok": true,
-  "repo": "shard-BRAINS/my-project",
+  "repo": "BRAINS-Certified/my-project",
   "wps_pushed": 7,
   "sprints_milestoned": 2,
   "issues": [{"wp_id": "WP-0001", "issue": 100}, ...],
@@ -680,7 +588,7 @@ Reconcile remote GitHub signals back into local state. Read-only on GitHub.
 
 ```json
 {
-  "ok": true, "repo": "shard-BRAINS/demo",
+  "ok": true, "repo": "BRAINS-Certified/demo",
   "remote_states": [{"wp_id": "WP-X", "issue": N, "remote_state": "closed|open", "author": "..."}],
   "transitions": [{"wp_id": "WP-X", "from": "...", "to": "..."}],
   "ingested_decisions": [{"comment_id": N, "title": "...", "from_wp": "WP-X", "from_issue": N}]
@@ -784,7 +692,7 @@ Projects whose `.brains-build/` is missing render as `{"path": "...", "error": "
 
 ## `python -m build_platform.cli.persona`
 
-Click group with three subcommands: `register`, `list`, `install`. Manages custom personas beyond the default 10.
+Click group with three subcommands: `register`, `list`, `install`. Manages custom personas beyond the default 8.
 
 ### `persona register`
 
@@ -817,9 +725,9 @@ python -m build_platform.cli.persona register `
 
 | Tier | Model | Tools |
 |---|---|---|
-| `leadership` | `claude-opus-4-8` | Read, Write, Edit, Grep, Glob, Bash, TodoWrite, Agent |
-| `executor` | `claude-sonnet-5` | Read, Write, Edit, Grep, Glob, Bash |
-| `read-only` | `claude-sonnet-5` | Read, Grep, Glob, Bash |
+| `leadership` | `claude-opus-4-7` | Read, Write, Edit, Grep, Glob, Bash, TodoWrite, Agent |
+| `executor` | `claude-sonnet-4-6` | Read, Write, Edit, Grep, Glob, Bash |
+| `read-only` | `claude-sonnet-4-6` | Read, Grep, Glob, Bash |
 
 **Output:**
 
@@ -866,97 +774,6 @@ python -m build_platform.cli.persona install build-data-sme --root . --json
 Copies `.brains-build/personas/<id>.md` to `~/.claude/agents/build/<id>.md`. Re-run with `--force` to overwrite global.
 
 **Exit codes:** `0` success · `1` no local persona with that id · `3` global already exists (use `--force`).
-
----
-
-## `python -m build_platform.cli.timeline`
-
-Read-only chronological view of the audit trail. Reads the append-only audit index at
-`.brains-build/audit/index.jsonl`, takes the N most-recent entries, then prints them oldest-first
-so the output reads like a transcript.
-
-```powershell
-python -m build_platform.cli.timeline --root .
-python -m build_platform.cli.timeline --root . --count 50
-python -m build_platform.cli.timeline --root . --json
-```
-
-**Options:**
-
-| Option | Default | Description |
-|---|---|---|
-| `--count` / `-n` | `20` | Size of the most-recent window. Must be a positive integer |
-| `--json` | off | Emit the entry list as JSON instead of a formatted timeline |
-
-Timestamps render as `HH:MM` when the dispatch happened today in local time, and
-`YYYY-MM-DD HH:MM` otherwise. An unparseable timestamp renders as `????-??-?? ??:??` rather than
-failing the command.
-
-**Output:**
-
-```text
---- Build Timeline ---
-
-2026-05-24 16:20  build-backend-sme         WP-0041     tier-2  applied              124s  $0.31
-09:14             build-qa-sme              WP-0042     tier-2  brief_emitted         62s  $0.12
-```
-
-With `--json`, a JSON array of raw audit-index records in the same chronological order.
-
-**Exit codes:** `0` success (including the empty-audit case) · `1` `--count` not positive.
-
----
-
-## `python -m build_platform.cli.transition`
-
-Generic WP state escape hatch. Moves a WP from any current state to any target state with **no
-state-machine guard** — the caller owns the choice. Writes an audit entry, appends a history event,
-and refreshes the dashboard.
-
-```powershell
-python -m build_platform.cli.transition --root . `
-  --wp WP-0042 `
-  --to blocked `
-  --by "user:matth" `
-  --reason "Upstream API contract still unsigned" `
-  --json
-```
-
-**Options:**
-
-| Option | Required | Description |
-|---|---|---|
-| `--wp` | yes | WP id |
-| `--to` | yes | Target state. One of the `WPState` values |
-| `--by` | yes | Persona id or `user:<name>` performing the transition |
-| `--reason` | yes | One-line reason. Recorded in both history and audit |
-| `--failure` | no | Count this as a failed execution attempt (see below) |
-| `--json` | no | Emit JSON instead of a human line |
-
-The audit entry uses `model: "n/a-manual"` and a `result` of `transition_<from>_to_<to>`, which keeps
-manual moves distinguishable from model-driven ones in the timeline and cost rollups.
-
-`--failure` increments the WP's `failures` count, which drives Debug SME escalation at 2. It is how a
-QA failure — decided by a subagent, not by the CLI — reaches the counter. Use it for genuine failed
-attempts only; blocking a WP on an external dependency is not a failed attempt.
-
-**Output:**
-
-```json
-{
-  "ok": true, "wp_id": "WP-0042",
-  "from_state": "dispatched",
-  "new_state": "blocked",
-  "reason": "Acceptance criterion 2 not met",
-  "failures": 2,
-  "escalation": "WP-0042 has failed 2 times under build-backend-sme. Hand it to build-debug-sme ..."
-}
-```
-
-`escalation` is present only when the threshold is reached and the WP is not already the Debug SME's.
-
-**Exit codes:** `0` success · `1` WP not found, or the WP is already in the target state
-(same-state transitions are refused).
 
 ---
 
@@ -1036,3 +853,93 @@ python -m build_platform.cli.dashboard --root . --json
 | `status` | `work-packages.jsonl`, `project.yml` | — |
 | `decision` | — | `decisions.md` (append) |
 | `dashboard` | all state | `dashboards/current.md` |
+
+---
+
+## Added in 0.2
+
+Every command below is run as `bbp <command>` (or `python3 -m build_platform.cli.main <command>`). All accept `--root` and `--json`.
+
+### Changed options
+
+| Command | New options |
+|---|---|
+| `init` | `--profile starter\|standard\|saas\|regulated`, `--tier1-engine subagent\|local`, `--test-command`, `--phase` |
+| `package`, `edit` | `--risk low\|medium\|high`, `--sensitive <tag>` (repeatable), `--phase`, `--gate <name>` (repeatable) |
+| `status` | `--next` lists work packages ready to dispatch and those in review |
+| `transition` | `--override` (person only) to move to `done` past outstanding gates |
+| `dashboard` | also refreshes the web console |
+
+### `submit`
+
+`bbp submit --wp WP-X [--by <persona>] [--model <name>] [--file <path>]... [--no-test] [--allow-out-of-scope]`
+
+Hands dispatched work over for review: scope check, test run, state to `in_review`, audit entry. Exit 4 = files outside scope; exit 5 = tests failed (work package becomes `blocked`).
+
+### `gate`
+
+- `bbp gate record --wp WP-X --gate <gate> --verdict pass|advisory|fail --by <actor> [--finding ...] [--findings-file f] [--evidence ...] [--notes ...]`
+- `bbp gate status --wp WP-X`
+
+Gates: `orchestrator-review`, `code-review`, `qa`, `security`, `privacy`, `accessibility`, `ai-safety`, `architecture`, `human-approval`. Exit 2 = verdict refused (unknown gate, author reviewing own work, non-person giving human approval).
+
+### `complete`
+
+`bbp complete --wp WP-X [--by <actor>] [--override --reason "..."]`
+
+Closes a work package. Exit 6 while gates are outstanding. `--override` needs `--by user:<name>` and `--reason`.
+
+### `phase`
+
+- `bbp phase status`
+- `bbp phase advance --by user:<name> --met <id>... [--waive "<id>:<reason>"]... [--notes ...]`
+- `bbp phase set --to <phase> --by user:<name> --reason "..."`
+
+### `govern`
+
+- `bbp govern verify` — exit 1 on any integrity problem
+- `bbp govern status` — the fourteen controls
+- `bbp govern evidence [--out <dir>]`
+- `bbp govern anchor` — commit the ledger to git
+- `bbp govern enable --by user:<name> [--off]`
+
+### `support`
+
+- `bbp support init`, `summary`, `report --since <date> [--until <date>] [--out <file>]`
+- `bbp support ticket new | list | show | triage | state --to | respond | link | draft`
+- `bbp support incident open | note | mitigate | resolve | review | list`
+- `bbp support maintenance list | due | done | add`
+- `bbp support import-github --owner <o> --repo <r> [--label support] [--dry-run]`
+
+### `console`
+
+`bbp console [--out <file>] [--portfolio]` — writes the web console and prints its path.
+
+### Environment
+
+`BBP_ACTOR` sets the actor recorded for commands that have no `--by`.
+
+## Added in 0.2.1
+
+| Command | What it does |
+|---|---|
+| `bbp package --from-file plan.yml [--dry-run]` | Create many packages at once. Every entry is checked first; nothing is written if any entry is wrong. Entries reference each other with `key` in `depends_on` |
+| `bbp facts add "<text>"` / `set --file` / `show` | Standing facts included in every brief. Each change is in the ledger |
+| `bbp gate approve-start --wp WP --by user:<name>` | Go-ahead for a package created with `--approve-before-start` |
+| `bbp edit --wp WP --append-spec "<text>" --reason "<why>"` | Add to a spec without retyping it; also `--phase`, `--risk`, `--add-sensitive`, `--remove-sensitive` |
+| `bbp persona list --profile-only` | Agents in the project's profile |
+
+`bbp submit` result: `scope.changed` (this package's files), `scope.outside_scope` (refused, exit 4), `scope.other_packages` (files owned by another started package).
+`bbp dispatch` and `bbp gate status` results include `rework_rounds`.
+
+## Added in 0.2.2
+
+Brought across from `main` when the 0.2 line was reconciled with it.
+
+| Command | What it does |
+|---|---|
+| `bbp adopt [--no-write]` | Survey an existing codebase (languages, manifests, tests, CI, churn) and write `.brains-build/adopt/survey.json` and `survey.md`. Used by `/build-adopt` |
+| `bbp transition ... --failure` | Count this move as a failed attempt. Use it when sending a package back after a failed gate |
+| `bbp dispatch ... --force` | Dispatch past the Debug SME refusal. Only for environmental failures |
+
+Every work package has a `failures` count. These increment it: tests that fail or time out at `submit`, a tier-1 dispatch error, a local-engine review reject or request-changes, a failed `git apply`, and `transition --failure`. At 2, `bbp dispatch` refuses with exit 7 and names `build-debug-sme`; re-assign with `bbp edit --wp WP --executor build-debug-sme --reason "..."`.

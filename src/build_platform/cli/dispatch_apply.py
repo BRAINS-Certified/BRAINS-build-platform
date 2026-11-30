@@ -23,7 +23,7 @@ from pathlib import Path
 import click
 
 from build_platform.audit import AuditEntry, write_audit
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.paths import find_brains_build_root, state_dir
 from build_platform.render_dashboard import render_dashboard
 from build_platform.schemas import Autonomy, WPState
@@ -183,6 +183,10 @@ def apply_cmd(root, wp_id, no_test, test_timeout, as_json,
         except subprocess.TimeoutExpired:
             test_status = "timeout"
             test_output = f"Test command timed out after {test_timeout}s"
+        except FileNotFoundError as exc:
+            # The test command is not installed or not on PATH: a failure, not a crash.
+            test_status = "failed"
+            test_output = f"Could not run the test command: {exc}"
 
         if test_status != "passed":
             update_wp_state(root_path, wp_id, WPState.BLOCKED,

@@ -12,7 +12,7 @@ from pathlib import Path
 import click
 from jinja2 import Template, select_autoescape
 
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.paths import STATE_DIR_NAME
 from build_platform.portfolio import (
     is_brains_project,

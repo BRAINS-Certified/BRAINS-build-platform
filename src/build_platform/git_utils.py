@@ -35,3 +35,46 @@ def commits_since(project_root: Path, since_iso: str) -> list[dict]:
         sha, author, date, message = parts
         out.append({"sha": sha, "author": author, "date": date, "message": message})
     return out
+
+
+def changed_files(project_root: Path) -> list[str]:
+    """Paths with uncommitted changes (modified, added, deleted, untracked)."""
+    if not is_git_repo(project_root):
+        return []
+    result = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=all"],
+        cwd=project_root, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        return []
+    out: list[str] = []
+    for line in result.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        path = line[3:]
+        if " -> " in path:  # rename: "old -> new"
+            path = path.split(" -> ", 1)[1]
+        out.append(path.strip().strip('"'))
+    return out
+
+
+def changed_file_hashes(project_root: Path) -> dict[str, str | None]:
+    """Uncommitted paths with the SHA-256 of their current content (None if gone)."""
+    import hashlib
+
+    out: dict[str, str | None] = {}
+    for rel in changed_files(project_root):
+        target = project_root / rel
+        try:
+            out[rel] = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() else None
+        except OSError:
+            out[rel] = None
+    return out
+
+
+def head_commit(project_root: Path) -> str | None:
+    if not is_git_repo(project_root):
+        return None
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=project_root,
+                            capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None

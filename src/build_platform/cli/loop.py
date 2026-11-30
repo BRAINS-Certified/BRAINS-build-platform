@@ -11,7 +11,7 @@ import click
 from click.testing import CliRunner
 
 from build_platform.audit import load_audit_index
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.paths import find_brains_build_root
 from build_platform.render_dashboard import render_dashboard
 from build_platform.schemas import Autonomy, WPState, WPTier
@@ -81,6 +81,22 @@ def loop_cmd(root, limit, dry_run, no_test, test_timeout, as_json):
 
     verbose = not dry_run and not as_json
     queue = _eligible_wps(root_path, verbose=verbose)[:limit]
+
+    from build_platform.state import load_config  # noqa: PLC0415
+    engine = load_config(root_path).tier1.engine
+    if engine == "subagent" and not dry_run:
+        # A subagent can only be spawned by the session, so the loop hands the
+        # queue back: the build-loop skill dispatches, spawns and submits each one.
+        payload = {
+            "engine": "subagent", "session_driven": True,
+            "queue": [{"id": wp.id, "title": wp.title} for wp in queue],
+            "next": "For each: dispatch, spawn the mechanic with the brief, submit, "
+                    "record gate verdicts, complete. Stop at the first failure.",
+        }
+        click.echo(json.dumps(payload) if as_json else
+                   "Mechanical work runs on a subagent in this project, so the session "
+                   "drives the loop.\n" + _fmt_queue(queue))
+        sys.exit(0)
 
     if dry_run:
         payload = {

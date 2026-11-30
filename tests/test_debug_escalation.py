@@ -158,8 +158,9 @@ def test_transition_failure_flag_increments_and_reports_escalation(tmp_path: Pat
 def test_transition_without_failure_flag_does_not_count(tmp_path: Path):
     wp_id = _setup(tmp_path)
     r = CliRunner().invoke(transition_cmd, [
-        "--root", str(tmp_path), "--wp", wp_id, "--to", "done",
-        "--by", "user:m", "--reason", "fine", "--json",
+        # Not "done": v0.2 enforces gates on done, which is not what this tests.
+        "--root", str(tmp_path), "--wp", wp_id, "--to", "blocked",
+        "--by", "user:m", "--reason", "waiting on a dependency", "--json",
     ])
     assert r.exit_code == 0, r.output
     assert json.loads(r.output)["failures"] == 0

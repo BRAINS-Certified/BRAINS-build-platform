@@ -2,7 +2,7 @@
 
 <!-- markdownlint-disable MD024 (plan repeats per-WP template headings by design) -->
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Historical document (v0.1 implementation plan, May 2026).** Kept for the record; v0.2 superseded parts of it.
 
 **Goal:** Ship the BRAINS Build Platform v1 as a family of 8 Claude skills + 8 subagent definitions + a shared Python package, capable of running a full deliverable → work-package → dispatch → scrum loop on any project.
 
@@ -10,7 +10,7 @@
 
 **Tech Stack:** Python 3.11+, pydantic v2 (schemas), pytest (tests), Jinja2 (templates), httpx (Ollama HTTP), ruamel.yaml (YAML I/O), Claude Code skills + subagents, Ollama runtime.
 
-**Source spec:** [docs/superpowers/specs/2026-05-25-brains-build-platform-design.md](../specs/2026-05-25-brains-build-platform-design.md)
+**Source spec:** [docs/design/specs/2026-05-25-brains-build-platform-design.md](../specs/2026-05-25-brains-build-platform-design.md)
 
 ---
 
@@ -173,7 +173,7 @@ target-version = "py311"
 
 Agentic end-to-end software delivery — Claude skills + subagents + local Python tooling.
 
-See [docs/superpowers/specs/2026-05-25-brains-build-platform-design.md](docs/superpowers/specs/2026-05-25-brains-build-platform-design.md) for the design.
+See [docs/design/specs/2026-05-25-brains-build-platform-design.md](docs/design/specs/2026-05-25-brains-build-platform-design.md) for the design.
 
 ## Install (Windows)
 
@@ -4028,7 +4028,7 @@ Agentic end-to-end software delivery for any project. Claude skills + 8 persona 
 - **Personas** are subagent definitions: PMO Lead, Dev Orchestrator, Product Owner, Frontend SME, Backend SME, QA SME, Security SME, DevOps SME.
 - **Dashboard** at `.brains-build/dashboards/current.md` is the user-facing source of truth.
 
-See [docs/superpowers/specs/2026-05-25-brains-build-platform-design.md](docs/superpowers/specs/2026-05-25-brains-build-platform-design.md) for the full design.
+See [docs/design/specs/2026-05-25-brains-build-platform-design.md](docs/design/specs/2026-05-25-brains-build-platform-design.md) for the full design.
 
 ## Install
 
@@ -4100,15 +4100,3 @@ After writing this plan, check it against the spec section-by-section:
 **Type consistency:** `WorkPackage.tier` is `WPTier` enum (1, 2) throughout. `WorkPackage.state` is `WPState` enum. CLI commands use the same field names as schemas. ✓
 
 **Spec gap found and fixed inline:** Task 10 cli/scrum produces a recap _stub_ that the PMO Lead subagent fills in — this is consistent with §5.4 of the spec but adds an implementation detail (separate file write) that wasn't explicit. Acceptable; clarifies the Claude-vs-Python boundary.
-
----
-
-## Execution Handoff
-
-Plan complete and saved to `docs/superpowers/plans/2026-05-25-brains-build-platform.md`. Two execution options:
-
-**1. Subagent-Driven (recommended)** — I dispatch a fresh subagent per task, review between tasks, fast iteration.
-
-**2. Inline Execution** — Execute tasks in this session using executing-plans, batch execution with checkpoints.
-
-**Which approach?**

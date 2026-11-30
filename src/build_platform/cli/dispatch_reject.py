@@ -14,7 +14,7 @@ from pathlib import Path
 import click
 
 from build_platform.audit import AuditEntry, write_audit
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.paths import find_brains_build_root
 from build_platform.render_dashboard import render_dashboard
 from build_platform.schemas import WPState

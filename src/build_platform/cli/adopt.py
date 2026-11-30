@@ -9,7 +9,7 @@ from pathlib import Path
 
 import click
 
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.survey import render_survey, survey_repo, write_survey
 
 

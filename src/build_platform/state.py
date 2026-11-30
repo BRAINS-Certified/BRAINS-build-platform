@@ -7,6 +7,7 @@ from typing import Iterable
 import filelock
 from ruamel.yaml import YAML
 
+from build_platform import ledger
 from build_platform.paths import state_dir
 from build_platform.schemas import (
     Config,
@@ -24,6 +25,17 @@ _yaml.default_flow_style = False
 
 class StateNotInitializedError(RuntimeError):
     """Raised when expected state file is missing."""
+
+
+def _wp_lock(project_root: Path) -> filelock.FileLock:
+    return filelock.FileLock(str(state_dir(project_root) / "work-packages.jsonl.lock"))
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    """Write via a temp file and rename, so a crash never leaves half a file."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
 
 
 def init_state_tree(project_root: Path) -> None:
@@ -89,8 +101,18 @@ def load_workstreams(project_root: Path) -> list[Workstream]:
 def append_work_package(project_root: Path, wp: WorkPackage) -> None:
     path = state_dir(project_root) / "work-packages.jsonl"
     line = json.dumps(wp.model_dump(mode="json"), separators=(",", ":"))
-    with path.open("a", encoding="utf-8") as f:
-        f.write(line + "\n")
+    with _wp_lock(project_root):
+        with path.open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    _ledger_created(project_root, wp)
+
+
+def _ledger_created(project_root: Path, wp: WorkPackage) -> None:
+    ledger.try_append(project_root, "wp.created", actor=wp.created_by, wp_id=wp.id, data={
+        "title": wp.title, "tier": int(wp.tier.value), "executor": wp.executor_persona,
+        "deliverable": wp.deliverable_id, "autonomy": wp.autonomy.value,
+        "risk": wp.risk, "sensitive": wp.sensitive, "phase": wp.phase,
+    })
 
 
 def load_work_packages(project_root: Path) -> list[WorkPackage]:
@@ -132,6 +154,7 @@ def append_work_package_with_new_id(
         line = json.dumps(wp.model_dump(mode="json"), separators=(",", ":"))
         with jsonl_path.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
+    _ledger_created(project_root, wp)
     return wp
 
 
@@ -159,24 +182,30 @@ def update_wp_state(
 
     at = at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     path = state_dir(project_root) / "work-packages.jsonl"
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    out_lines: list[str] = []
-    updated: WorkPackage | None = None
-    for raw in lines:
-        if not raw.strip():
-            continue
-        wp = WorkPackage.model_validate_json(raw)
-        if wp.id == wp_id:
-            wp = wp.model_copy(update={
-                "state": new_state,
-                "history": [*wp.history, WPHistoryEvent(at=at, by=by, event=event)],
-                "failures": wp.failures + 1 if failure else wp.failures,
-            })
-            updated = wp
-        out_lines.append(json.dumps(wp.model_dump(mode="json"), separators=(",", ":")))
-    if updated is None:
-        raise KeyError(f"WP {wp_id} not found")
-    path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    with _wp_lock(project_root):
+        lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        out_lines: list[str] = []
+        updated: WorkPackage | None = None
+        from_state: str | None = None
+        for raw in lines:
+            if not raw.strip():
+                continue
+            wp = WorkPackage.model_validate_json(raw)
+            if wp.id == wp_id:
+                from_state = wp.state.value
+                wp = wp.model_copy(update={
+                    "state": new_state,
+                    "history": [*wp.history, WPHistoryEvent(at=at, by=by, event=event)],
+                    "failures": wp.failures + 1 if failure else wp.failures,
+                })
+                updated = wp
+            out_lines.append(json.dumps(wp.model_dump(mode="json"), separators=(",", ":")))
+        if updated is None:
+            raise KeyError(f"WP {wp_id} not found")
+        _atomic_write(path, "\n".join(out_lines) + "\n")
+    ledger.try_append(project_root, "wp.state", actor=by, wp_id=wp_id, at=at, data={
+        "from": from_state, "to": new_state.value, "event": event, "failure": failure,
+    })
 
     # Auto-mirror hook (WP-0017): push to GitHub after every state change if
     # the project opts in. Mirror failures must NOT propagate — log and continue.
@@ -202,6 +231,7 @@ def load_wp_state(project_root: Path) -> dict[str, WorkPackage]:
 _EDITABLE_FIELDS = {
     "title", "workstream", "deliverable_id", "tier", "executor_persona",
     "spec", "spec_files", "acceptance", "depends_on", "consult", "autonomy",
+    "risk", "sensitive", "phase", "gates", "approve_before_start",
 }
 
 
@@ -230,22 +260,26 @@ def update_work_package_fields(
 
     at = at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     path = state_dir(project_root) / "work-packages.jsonl"
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    out_lines: list[str] = []
-    updated: WorkPackage | None = None
-    for raw in lines:
-        if not raw.strip():
-            continue
-        wp = WorkPackage.model_validate_json(raw)
-        if wp.id == wp_id:
-            payload = dict(updates)
-            payload["history"] = [*wp.history, WPHistoryEvent(at=at, by=by, event=event)]
-            wp = wp.model_copy(update=payload)
-            updated = wp
-        out_lines.append(json.dumps(wp.model_dump(mode="json"), separators=(",", ":")))
-    if updated is None:
-        raise KeyError(f"WP {wp_id} not found")
-    path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    with _wp_lock(project_root):
+        lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        out_lines: list[str] = []
+        updated: WorkPackage | None = None
+        for raw in lines:
+            if not raw.strip():
+                continue
+            wp = WorkPackage.model_validate_json(raw)
+            if wp.id == wp_id:
+                payload = dict(updates)
+                payload["history"] = [*wp.history, WPHistoryEvent(at=at, by=by, event=event)]
+                wp = wp.model_copy(update=payload)
+                updated = wp
+            out_lines.append(json.dumps(wp.model_dump(mode="json"), separators=(",", ":")))
+        if updated is None:
+            raise KeyError(f"WP {wp_id} not found")
+        _atomic_write(path, "\n".join(out_lines) + "\n")
+    ledger.try_append(project_root, "wp.edited", actor=by, wp_id=wp_id, at=at, data={
+        "fields": sorted(updates), "event": event,
+    })
     return updated
 
 

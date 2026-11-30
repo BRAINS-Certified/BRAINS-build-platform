@@ -7,7 +7,7 @@ from pathlib import Path
 import click
 
 from build_platform.audit import load_audit_index
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.paths import find_brains_build_root
 
 

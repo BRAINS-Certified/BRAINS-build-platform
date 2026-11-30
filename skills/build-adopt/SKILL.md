@@ -16,8 +16,8 @@ Never let half 2 quietly rewrite half 1. The survey is evidence; the deliverable
 
 ## Step 1 — Survey
 
-```powershell
-python -m build_platform.cli.adopt --root .
+```bash
+bbp adopt --root .
 ```
 
 Writes `.brains-build/adopt/survey.json` and `survey.md`. Add `--json` for machine-readable output, `--no-write` to inspect without writing.
@@ -33,7 +33,7 @@ Do not skip this. The survey says *where* the project is; it does not say what i
 - The **most-changed files** from the churn list — recent churn is the best available signal for where the project's real work lives.
 - The test names. Existing tests are the closest thing to written-down acceptance criteria; a test suite is a spec that someone already agreed to.
 
-## Step 3 — Spawn `build-business-analyst`
+## Step 3 — Spawn `build-product-owner`
 
 Hand it the survey plus what you read. Ask it to propose:
 
@@ -45,7 +45,7 @@ Hand it the survey plus what you read. Ask it to propose:
 
 ## Step 4 — Confirm with the user
 
-Show the proposal and get explicit confirmation before writing anything. The user is the Product Owner; the analyst is reconstructing their intent from artefacts and **will** get some of it wrong. Expect corrections and treat them as the point of the exercise, not as failure.
+Show the proposal and get explicit confirmation before writing anything. The user decides; the Product Owner persona is reconstructing their intent from artefacts and **will** get some of it wrong. Expect corrections and treat them as the point of the exercise, not as failure.
 
 Ask directly about anything the analyst marked `[USER ACTION]` or listed under gaps.
 
@@ -53,13 +53,13 @@ Ask directly about anything the analyst marked `[USER ACTION]` or listed under g
 
 For a repo with no `.brains-build/` yet, drive `/build-init` with the confirmed values:
 
-```powershell
-python -m build_platform.cli.init --root . `
-  --name "Acme API" `
-  --mission "Serve the Acme product catalogue over a versioned REST API." `
-  --stack "Python 3.12" --stack "FastAPI" --stack "Postgres" `
-  --constraint "No breaking changes to /v1" `
-  --deliverable "D1:Catalogue read API:Clients need product lookup:test_catalogue_get passes;OpenAPI schema validates" `
+```bash
+bbp init --root . \
+  --name "Acme API" \
+  --mission "Serve the Acme product catalogue over a versioned REST API." \
+  --stack "Python 3.12" --stack "FastAPI" --stack "Postgres" \
+  --constraint "No breaking changes to /v1" \
+  --deliverable "D1:Catalogue read API:Clients need product lookup:test_catalogue_get passes;OpenAPI schema validates" \
   --json
 ```
 
@@ -67,13 +67,13 @@ If `.brains-build/` already exists, do **not** re-init — add the newly recover
 
 Then log how the project entered the platform, so later readers know the deliverables were reconstructed rather than specified up front:
 
-```powershell
-python -m build_platform.cli.decision --root . `
-  --title "Adopted existing codebase into BRAINS" `
-  --owner "user:<name>" `
-  --decision "Deliverables reverse-engineered from the existing repo via /build-adopt." `
-  --why "Code predates the build platform; spec recovered from survey + existing tests." `
-  --audit-link ".brains-build/adopt/survey.md" `
+```bash
+bbp decision --root . \
+  --title "Adopted existing codebase into BRAINS" \
+  --owner "user:<name>" \
+  --decision "Deliverables reverse-engineered from the existing repo via /build-adopt." \
+  --why "Code predates the build platform; spec recovered from survey + existing tests." \
+  --audit-link ".brains-build/adopt/survey.md" \
   --json
 ```
 

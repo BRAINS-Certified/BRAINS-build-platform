@@ -1,109 +1,101 @@
 ---
 name: build-dispatch
-description: Execute a work package. Tier-1 routes through Ollama and Dev Orchestrator review; tier-2 emits a brief and spawns the assigned executor SME subagent.
+description: Run a BRAINS Build Platform work package end to end — dispatch it to its executor, submit the result, have the reviewers record their gate verdicts, and close it once every gate has passed.
 ---
 
 # Dispatch a work package
 
-## Flow
+Five steps. Each is one command or one agent spawn, and each writes to the ledger.
 
-1. **Identify the WP.** If the user said "dispatch next", run `python -m build_platform.cli.status --json` and pick the first `defined` WP whose `depends_on` are all `done`.
-2. **Run the dispatch CLI:**
+## 1. Pick
 
-```powershell
-python -m build_platform.cli.dispatch --root . --wp WP-XXXX --json
+"Dispatch next" → `bbp status --next --json`, take the first `ready` package. Otherwise use the id given.
+
+## 2. Dispatch
+
+```bash
+bbp dispatch --root . --wp WP-XXXX --json
 ```
 
-1. The CLI returns one of two shapes:
+The response tells you what to do next and lists `required_gates`.
 
-### Tier-1 (Ollama) response
+| Response | Do |
+|---|---|
+| `"brief": "<path>"` and a `persona` or tier 2 | Spawn that persona with the Agent tool, giving it the brief path. Tier 1 uses `build-mechanic`; tier 2 uses the package's executor. |
+| `"engine": "local"`, `"diff": "<path>"` | A local model produced a diff. Spawn `build-dev-orchestrator` to review it; on approval run `bbp apply --root . --wp WP-XXXX --json` and skip to step 4 (apply does the submit). If rejected: `bbp reject --wp WP-XXXX --reason "..." [--retier]`. |
 
-```json
-{ "ok": true, "wp_id": "WP-X", "tier": 1, "diff": "<path>", "next": "review and apply" }
+If the executor reports a blocker instead of a result, stop and tell the user. Do not work around it.
+
+## 3. Submit
+
+```bash
+bbp submit --root . --wp WP-XXXX --model <model the executor ran on> --json
 ```
 
-What you do:
+Checks the change stayed inside the package's files, runs the project's tests, and moves the package to `in_review`.
 
-- Read the diff at the returned path.
-- Spawn `build-dev-orchestrator` to review the diff against the WP spec.
-- Verdict cases:
-  - **approve** → run the apply CLI to atomically `git apply --check`, apply, run the project's test command, transition the WP to `in_review`, write the audit entry, and refresh the dashboard:
+- **Out-of-scope files (exit 4):** revert them, or add them with `bbp edit --wp WP-XXXX --add-file <path>` if they belong. `--allow-out-of-scope` exists but is an override; use it only on the user's say-so.
+- **Tests failed (exit 5):** the package is `blocked`. Show the user the output.
+- **Several packages at once:** packages with no dependency on each other can run in the same folder. A change inside another started package's files is listed under `other_packages` and left to that package; only files no package owns are refused. Check the exit code, not only the printed text.
 
-    ```powershell
-    python -m build_platform.cli.dispatch_apply --root . --wp WP-XXXX --json
-    ```
+## 4. Review
 
-    Then spawn `build-qa-sme` to verify acceptance criteria.
-  - **request changes** → write feedback to `.brains-build/runs/<wp-id>/review.md` and re-run the dispatch CLI (it picks up the feedback on next attempt).
-  - **reject** → run the reject CLI to atomically transition + audit:
+Spawn the reviewer for each gate in `required_gates`. Each reviewer records its own verdict; you do not record verdicts for them.
 
-    ```powershell
-    python -m build_platform.cli.dispatch_reject --root . --wp WP-XXXX --reason "..." --json
-    # Or, if the WP should be re-packaged as tier-2:
-    python -m build_platform.cli.dispatch_reject --root . --wp WP-XXXX --reason "..." --retier --json
-    ```
+| Gate | Reviewer | If that persona did the work |
+|---|---|---|
+| `orchestrator-review` | `build-dev-orchestrator` | — |
+| `code-review` | `build-code-review-sme` | — |
+| `qa` | `build-qa-sme` | — |
+| `security` | `build-security-sme` | — |
+| `privacy` | `build-privacy-legal-sme` | — |
+| `accessibility` | `build-ux-accessibility-sme` | `build-frontend-sme` reviews |
+| `ai-safety` | `build-ai-sme` | `build-security-sme` reviews |
+| `architecture` | `build-solution-architect` | `build-dev-orchestrator` reviews |
+| `human-approval` | the user | see below |
 
-### Tier-2 (Claude subagent) response
+Order: code review (or orchestrator review) first; then QA, security, privacy, accessibility and AI reviews in parallel in one message.
 
-```json
-{ "ok": true, "wp_id": "WP-X", "tier": 2, "brief": "<path>", "next": "Spawn <persona> subagent with this brief" }
+**Which verdict:** `pass` = nothing to fix. `advisory` = passes, with findings that may be left or carried into a later package. `fail` = at least one finding must be fixed in this package. A reviewer who writes "must fix" records `fail`, not `advisory`. To carry an advisory finding forward: `bbp edit --wp <later WP> --append-spec "Carried from WP-XXXX: <finding>" --reason "<why>"`.
+
+**A `fail` verdict:** send the package back with `bbp transition --wp WP-XXXX --to defined --by build-pmo-lead --reason "<gate> failed" --failure`, and dispatch again. `--failure` counts the failed attempt toward Debug SME escalation. Do not write anything under `.brains-build/` by hand: the next brief pulls every earlier finding from the ledger, for the executor and the reviewers alike. Earlier verdicts no longer count.
+
+**A package that keeps coming back:** `dispatch` and `bbp gate status` show how many times it has been sent back and warn at three. Stop and check the spec before another round: is it asking for something that is still true and still needed? Narrow it with `bbp edit --wp WP-XXXX --spec "<new>" --reason "<why>"`, split it, or ask the user.
+
+**Debug SME escalation (exit 7):** after two counted failures, `dispatch` refuses with exit 7: the problem is probably not the one being solved. Failed tests at `submit` count on their own; failed gates count through `--failure` above. Re-assign and dispatch again, then brief `build-debug-sme` with both failure records. It returns a diagnosis, not a retry:
+
+```bash
+bbp edit --root . --wp WP-XXXX --executor build-debug-sme --reason "two failed attempts"
+bbp dispatch --root . --wp WP-XXXX --json
 ```
 
-What you do:
+`--force` bypasses the refusal; use it only when the failures were environmental (a service down, a dirty tree). If the Debug SME reports the cause as unproven, block the package with its diagnosis and tell the user.
 
-- Read the brief.
-- Spawn the named executor persona subagent (e.g., `build-backend-sme`) with the brief path as its primary input.
-- When the subagent returns its Result block:
-  1. Spawn `build-code-review-sme` (read-only) to verify architectural fit, style, and codebase consistency. Verdicts: **approve** → continue; **request-changes** → return to executor with the findings; **reject** → mark WP `blocked` with the rejection notes.
-  2. On code-review approve, spawn `build-qa-sme` to verify acceptance criteria.
-  3. If WP is flagged sensitive (auth, data, deps), spawn `build-security-sme` in parallel with QA.
-- If code-review approved, QA verdict = pass, and Security ≠ block: mark WP `done` (update state via CLI invocation); write audit entry; refresh dashboard.
-- If QA fails: mark WP `blocked` with QA findings; refresh dashboard.
+**Approval before the work starts:** a package created with `--approve-before-start` cannot be dispatched (exit 6) until the user agrees in this conversation and you record it: `bbp gate approve-start --wp WP-XXXX --by user:<name> --notes "<what they agreed to>"`.
 
-### Escalating to the Debug SME
+**`human-approval`:** summarise for the user what changed, what each reviewer found, and the risk. Only when they approve in this conversation:
 
-A second failure on the same WP is evidence that the problem is not the one being solved. This is enforced, not left to judgement: every WP carries a `failures` count, and at 2 the dispatch CLI **refuses** with exit code 7 rather than spending a third identical attempt.
-
-```json
-{ "error": "WP-0007 has failed 2 times under build-backend-sme. Hand it to build-debug-sme ..." }
+```bash
+bbp gate record --root . --wp WP-XXXX --gate human-approval --verdict pass --by user:<name> --notes "<what they approved>"
 ```
 
-What increments the count: tier-1 dispatch errors, code-review reject, code-review request-changes, failed `git apply`, failed tests, and any `transition --failure`. What doesn't: `dispatch_reject --retier` (a packaging correction, not a failed attempt) and ordinary state moves.
+## 5. Close
 
-When you hit exit 7:
-
-```powershell
-python -m build_platform.cli.package_edit --root . --wp WP-XXXX --executor build-debug-sme --json
-python -m build_platform.cli.dispatch --root . --wp WP-XXXX --json
+```bash
+bbp gate status --root . --wp WP-XXXX --json
+bbp complete --root . --wp WP-XXXX --json
 ```
 
-Then spawn `build-debug-sme` with the brief and both failure records. It returns a Diagnosis block, not a retry.
+`complete` refuses (exit 6) while any gate is missing or failed. Then `bbp dashboard --root . --json`.
 
-Two related cases the counter cannot see on its own:
+## Autonomy
 
-- **QA fails a WP** → record it with `transition --to blocked --by build-qa-sme --failure` so the attempt actually counts. Without `--failure` the WP is blocked but the escalation never fires.
-- **The acceptance criterion is "bug X no longer reproduces"** → it should already carry `build-debug-sme` as its executor from `/build-package`. Re-assign with `package_edit` if not.
-
-`--force` bypasses the gate. Use it only when the failures were environmental (Ollama down, a dirty tree) rather than a genuine failure to solve the problem.
-
-The Debug SME may report the cause as unproven. That is a valid outcome — mark the WP `blocked` with the diagnosis and surface it to the user. A speculative fix that makes the symptom vanish is worse than a blocked WP.
-
-### Autonomy modes (`autonomy` field on each WP)
-
-- `manual` (default) — every step pauses for user confirmation. Safest. Use for unfamiliar work or judgement-heavy tasks.
-- `review-on-complete` — executor runs to completion; user reviews + approves before the next WP. Code-review SME is always run.
-- `auto` (tier-1 only) — fully unattended via `/build-loop`. Code-review SME is run; failures stop the loop and block the WP. Only tier-1 WPs can be `auto` — judgement work always needs a human pass.
-
-## Always at end
-
-```powershell
-python -m build_platform.cli.dashboard --root . --json
-```
+- `manual`: confirm with the user before steps 2, 3 and 5.
+- `review-on-complete`: run steps 2 to 4 without stopping; ask before 5.
+- `auto`: `/build-loop` runs all five for tier-1 work and stops at the first failure.
 
 ## Don't
 
-- Don't apply diffs without Dev Orch review.
-- Don't mark `done` without QA verdict.
-- Don't skip Security on sensitive WPs.
-- Don't `--force` past exit 7 to get moving. Two failures is the Debug SME's trigger, not a reason to try harder.
-- Don't block a WP on a QA failure without `--failure` — an uncounted failure is one the platform cannot escalate.
+- Don't close a package any other way than `bbp complete`.
+- Don't pass `--override` unless the user explicitly tells you to, with their name and a reason.
+- Don't let the executor review its own work, and don't rerun a reviewer hoping for a different verdict.

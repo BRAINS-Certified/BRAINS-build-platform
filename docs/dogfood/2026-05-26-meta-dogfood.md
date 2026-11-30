@@ -68,7 +68,7 @@ Structurally valid: has `--- a/`, `+++ b/`, `@@ ... @@`, hunk content. `validate
 3. Decomposed `D-sync2` into 5 work packages via `/build-package`.
 4. Dispatched WP-0001 (tier-1) to real Ollama (`qwen2.5-coder:7b`).
 5. Dispatched WP-0002 (tier-2) — generated subagent brief.
-6. Configured + pushed mirror to live `shard-BRAINS/brains-build-platform` repo.
+6. Configured + pushed mirror to live `BRAINS-Certified/brains-build-platform` repo.
 
 Time on task: ~25 minutes.
 

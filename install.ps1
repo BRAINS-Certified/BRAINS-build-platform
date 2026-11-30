@@ -1,5 +1,5 @@
-# install.ps1 — install BRAINS Build Platform into ~/.claude/
-# Run from c:\BRAINS_Build_Platform\
+# install.ps1 — install BRAINS Build Platform into ~/.claude/ (Windows).
+# Run from the repository root. On Linux, macOS or WSL use ./install.sh.
 
 $ErrorActionPreference = "Stop"
 
@@ -33,8 +33,11 @@ Get-ChildItem -File .\agents\*.md | ForEach-Object {
     Write-Output "  installed agent: $($_.Name)"
 }
 
+# 4. The bbp launcher
+$BinDir = "$env:USERPROFILE\.local\bin"
+if (-not (Test-Path $BinDir)) { New-Item -ItemType Directory -Path $BinDir -Force | Out-Null }
+"@echo off`r`npython -m build_platform.cli.main %*" | Set-Content -Encoding ascii (Join-Path $BinDir "bbp.cmd")
+Write-Output "  installed launcher: $BinDir\bbp.cmd (add this folder to PATH if it is not there)"
+
 Write-Output ""
-Write-Output "Done. Next steps:"
-Write-Output "  1. ollama pull qwen2.5-coder:7b"
-Write-Output "  2. ollama pull llama3.2:3b"
-Write-Output "  3. cd to a project directory and run /build-init in Claude Code"
+Write-Output "Done. Next: open Claude Code in a project folder and run /build-init."

@@ -13,8 +13,8 @@ Registry lives at `~/.brains-build-portfolio.yml`. It holds a list of project ro
 
 Add a project to the portfolio. Path must contain a `.brains-build/project.yml`.
 
-```powershell
-python -m build_platform.cli.portfolio register c:\path\to\project --json
+```bash
+bbp portfolio register /path/to/project --json
 ```
 
 Idempotent: re-registering the same path returns `already_registered: true` without duplicating.
@@ -23,24 +23,24 @@ Idempotent: re-registering the same path returns `already_registered: true` with
 
 Remove a project from the portfolio (does not delete `.brains-build/`).
 
-```powershell
-python -m build_platform.cli.portfolio unregister c:\path\to\project --json
+```bash
+bbp portfolio unregister /path/to/project --json
 ```
 
 ### `list`
 
 Show registry contents without scanning project state.
 
-```powershell
-python -m build_platform.cli.portfolio list --json
+```bash
+bbp portfolio list --json
 ```
 
 ### `view`
 
 Scan every registered project and render the aggregated view. Default format `md` streams to stdout; `html` writes a single self-contained file under `~/brains-build-portfolio.html`; `both` writes both at `~/brains-build-portfolio.{md,html}`.
 
-```powershell
-python -m build_platform.cli.portfolio view --format both --json
+```bash
+bbp portfolio view --format both --json
 ```
 
 Each row shows: project name, mission, deliverable progress (done/total + %), active WP count, blocked WP count, last activity timestamp, and the absolute path. Projects whose `.brains-build/` is missing or malformed render as `_error_` rows — the scan never fails outright.

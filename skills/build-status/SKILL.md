@@ -9,19 +9,19 @@ description: Read-only status query for the active build project. Project-level 
 
 For project summary:
 
-```powershell
-python -m build_platform.cli.status --root . --json
+```bash
+bbp status --root . --json
 ```
 
 For a specific WP:
 
-```powershell
-python -m build_platform.cli.status --root . --wp WP-XXXX --json
+```bash
+bbp status --root . --wp WP-XXXX --json
 ```
 
 For a specific persona's activity: grep the audit files.
 
-```powershell
+```bash
 Get-ChildItem .brains-build\audit\*.md | Select-String -Pattern "Persona:.*<persona-id>"
 ```
 
@@ -31,6 +31,4 @@ Always quote concrete values from the CLI output. Don't paraphrase the JSON shap
 
 ## When the question is bigger than the numbers
 
-This verb is a state snapshot. If the user is asking for a *read* rather than a value — "are we on track", "what has this cost me", "why is this slipping", "write up where the project stands" — spawn `build-pmo-lead` on top of this output. PMO owns tracking, project documentation, and cost/burn rollup, and reports to the user rather than to the Dev Orchestrator.
-
-Don't synthesise that yourself from the JSON. The judgement is the persona's job, and its independence from delivery is the reason its reporting is worth anything.
+This verb is a snapshot. If the user wants a read rather than a value ("are we on track", "what has this cost", "why is this slipping"), spawn `build-pmo-lead` on top of this output. It owns tracking and cost, and reports to the user rather than to the Dev Orchestrator. Do not write that judgement yourself from the JSON.

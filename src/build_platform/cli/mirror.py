@@ -8,7 +8,7 @@ from pathlib import Path
 
 import click
 
-from build_platform.console import echo
+from build_platform.termout import echo
 from build_platform.github_mirror import (
     MirrorError,
     load_mirror_map,
