@@ -52,7 +52,7 @@ for _module, _attr in (
     ("triage", "triage_cmd"), ("package_edit", "edit_cmd"),
     ("schedule_scrum", "schedule_scrum_cmd"),
     ("dispatch_request_changes", "request_changes_cmd"),
-    ("facts", "facts_group"),
+    ("facts", "facts_group"), ("adopt", "adopt_cmd"),
 ):
     _add_optional(_module, _attr)
 

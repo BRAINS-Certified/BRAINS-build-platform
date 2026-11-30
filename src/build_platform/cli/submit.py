@@ -147,8 +147,12 @@ def submit_cmd(root, wp_id, by, model, files, notes, no_test, test_timeout,
             outcome, tail = f"could not run: {exc}", ""
         tests_run.append((config.project.test_command, outcome))
         if outcome != "pass":
+            # A test run that fails or times out is a failed attempt and counts
+            # toward Debug SME escalation; a test command that could not start
+            # is environmental and does not.
             update_wp_state(root_path, wp_id, WPState.BLOCKED, by=by,
-                            event=f"tests failed at submit: {outcome}")
+                            event=f"tests failed at submit: {outcome}",
+                            failure=not outcome.startswith("could not run"))
             write_audit(root_path, AuditEntry(
                 wp_id=wp.id, timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 persona=by, model=model or "unknown", tier=int(wp.tier.value),

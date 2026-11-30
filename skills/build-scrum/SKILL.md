@@ -13,13 +13,15 @@ description: Run the weekly scrum ritual. Generates the since-last-scrum diff, s
 bbp scrum --root . --json
 ```
 
-This writes a recap stub at `.brains-build/sprints/sprint-NN.md` with the raw diff embedded and five sections to fill in.
+This writes a recap stub at `.brains-build/sprints/sprint-NN.md` with the raw diff embedded and six sections to fill in.
 
 1. **Spawn `build-pmo-lead`** with:
    - Path to the recap stub
    - Path to `.brains-build/` for direct reads (project.yml, deliverables, work-packages, audit/)
 
-PMO Lead fills in: Progress, Blockers, Velocity, Re-prioritization, Next up — and surfaces any `[USER ACTION]` blocks at the top.
+PMO Lead fills in: Progress, Blockers, Velocity, Cost, Re-prioritization, Next up — and surfaces any `[USER ACTION]` blocks at the top.
+
+Cost rolls up `cost_usd`, `tokens_in` and `tokens_out` from `.brains-build/audit/index.jsonl` for the sprint window, against work packages completed. A tier-1 line with real dollars on it is a finding: tier-1 work on the local engine should cost about nothing.
 
 1. **PMO Lead refreshes the dashboard:**
 

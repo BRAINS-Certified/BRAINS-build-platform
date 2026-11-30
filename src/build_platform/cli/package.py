@@ -14,6 +14,7 @@ from ruamel.yaml import YAML
 
 from build_platform import gates as _gates
 from build_platform import lifecycle
+from build_platform.termout import echo
 from build_platform.paths import find_brains_build_root
 from build_platform.schemas import Autonomy, Workstream, WPState, WPTier
 from build_platform.state import (
@@ -246,11 +247,11 @@ def package_cmd(root, from_file, dry_run, title, workstream, deliverable_id, tie
     wp = append_work_package_with_new_id(root_path, partial)
     payload = {"ok": True, "wp_id": wp.id, "phase": wp.phase, "warnings": warnings}
     if as_json:
-        click.echo(json.dumps(payload))
+        echo(json.dumps(payload))
     else:
-        click.echo(f"Created {wp.id}: {title}")
+        echo(f"Created {wp.id}: {title}")
         for w in warnings:
-            click.echo(f"  note: {w}")
+            echo(f"  note: {w}")
 
 
 if __name__ == "__main__":

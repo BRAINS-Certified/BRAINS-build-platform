@@ -14,7 +14,7 @@
 <br />
 
 [![BRAINS Standard Certified](https://img.shields.io/badge/BRAINS-Standard%20Certified-D99518?style=for-the-badge&labelColor=0A0A0A)](https://github.com/BRAINS-Certified/BRAINS-template-repo)
-[![Status](https://img.shields.io/badge/status-v0.2.0-D99518?style=for-the-badge&labelColor=0A0A0A)](https://github.com/BRAINS-Certified/BRAINS-build-platform/releases)
+[![Status](https://img.shields.io/badge/status-v0.2.2-D99518?style=for-the-badge&labelColor=0A0A0A)](https://github.com/BRAINS-Certified/BRAINS-build-platform/releases)
 [![Tests](https://img.shields.io/badge/tests-passing-2A8B91?style=for-the-badge&labelColor=0A0A0A)](#run-the-tests)
 [![Python](https://img.shields.io/badge/python-3.11%2B-D99518?style=for-the-badge&logo=python&logoColor=FFFFFF&labelColor=0A0A0A)](#install)
 [![Licence](https://img.shields.io/badge/licence-Apache%202.0-0A0A0A?style=for-the-badge&labelColor=D99518)](LICENSE)
@@ -125,14 +125,15 @@ Agents are Claude subagents installed to `~/.claude/agents/build/`. A **profile*
 | **Business** | Business Analyst · Growth · Privacy and Legal |
 | **Build** | Backend · Frontend · Data · DevOps · AI · Documentation · Mechanic |
 | **Review** | Code Review · QA · Security · UX and Accessibility |
+| **Diagnose** | Debug (takes a work package after two failed attempts) |
 | **Operate** | Support Agent · Site Reliability · Maintenance |
 
 | Profile | For | Active agents | People approve |
 |---|---|---|---|
-| `starter` | A small-business concept, internal tool or prototype | 12 | High-risk work |
-| `standard` | A product with real customers and data | 18 | High-risk work |
-| `saas` | A multi-tenant paid service | 23 | High-risk work |
-| `regulated` | Health, finance, government or certified work | 23 | Medium and high-risk work |
+| `starter` | A small-business concept, internal tool or prototype | 13 | High-risk work |
+| `standard` | A product with real customers and data | 19 | High-risk work |
+| `saas` | A multi-tenant paid service | 24 | High-risk work |
+| `regulated` | Health, finance, government or certified work | 24 | Medium and high-risk work |
 
 Add your own with `/build-persona`.
 
@@ -252,7 +253,7 @@ In Claude Code, in your project folder:
 
 | Step | Say | What happens |
 |---|---|---|
-| 1 | `/build-init` | Pick a profile and a starting phase; define the deliverables |
+| 1 | `/build-init` | Pick a profile and a starting phase; define the deliverables. For code that already exists, `/build-adopt` surveys it and recovers the spec first |
 | 2 | `/build-phase` | See what the phase needs; the phase lead and specialists do the work |
 | 3 | `/build-package` | The Dev Orchestrator splits a deliverable into work packages, with tier, risk and tags |
 | 4 | `/build-dispatch` | Execute, submit, review, close: each step recorded |
@@ -276,11 +277,13 @@ BRAINS-build-platform/
 │   ├── support.py                   # tickets, incidents, maintenance, reports
 │   ├── dispatcher.py                # briefs for agents; optional local-model path
 │   ├── console.py · render_dashboard.py
+│   ├── survey.py                    # /build-adopt: survey an existing codebase
+│   ├── termout.py                   # console-safe terminal output
 │   ├── data/                        # controls.yml, profiles.yml
 │   ├── cli/                         # the bbp command
 │   └── templates/
-├── skills/build-*/SKILL.md          # 18 skills
-├── agents/build-*.md                # 23 agents
+├── skills/build-*/SKILL.md          # 19 skills
+├── agents/build-*.md                # 24 agents
 ├── tests/                           # pytest suite
 ├── docs/                            # CLI reference, governance, review, design history
 ├── install.sh · install.ps1

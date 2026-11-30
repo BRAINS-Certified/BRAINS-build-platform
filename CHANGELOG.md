@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.2 — 2026-12-01
+
+Reconciles the 0.2 line with `main`, which had moved on separately since June. Merges `main` into 0.2 with both histories kept.
+
+### Added from `main`
+
+- `/build-adopt` and `bbp adopt`: survey an existing codebase and recover its spec (from #37).
+- Debug SME (`build-debug-sme`), a `debug` workstream in every profile, and enforced escalation: a `failures` count per package, and `dispatch` refuses with exit 7 at two (from #37). In 0.2, tests that fail at `submit` count too, and `transition --failure` counts a failed gate when the package is sent back.
+- PMO Lead remit: cost and burn in the scrum recap (a Cost section), and it reports to the user rather than to the Dev Orchestrator (from #37).
+- Security SME calibrated to the project's exposure, with scans actually run and a reachability path for every finding (from #37).
+- Console-safe terminal output, as `build_platform.termout` (on `main` it was `build_platform.console`, a name 0.2 uses for the web console) (from #37).
+- Dashboard shows recent decisions (#53).
+- CI hardening: actions pinned to commit SHAs, least-privilege permissions, a locked `requirements.txt`, an explicit ruff ruleset, the Vale `alex` and `write-good` package pins, certifi 2026.10.23 and the pydantic-core pin.
+
+### Kept from 0.2
+
+- The Product Owner and Business Analyst stay separate roles. `main`'s #37 had folded the Product Owner into the Business Analyst. 0.2's governed lifecycle gives each its own phase work.
+- Model aliases in agent files, not pinned model ids.
+
 ## 0.2.1 — 2026-11-17
 
 Fixes from the first real programme run (13 work packages on the BRAINS programme).

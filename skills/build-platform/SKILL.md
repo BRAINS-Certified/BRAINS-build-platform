@@ -14,6 +14,7 @@ All commands run through one CLI: `bbp <command>` (`bbp --help` lists them; add 
 | The user wants to | Skill |
 |---|---|
 | Start a project; choose team size and strictness | `build-init` |
+| Bring an existing codebase under the platform: survey it and recover the spec | `build-adopt` |
 | Know what the current phase needs, or move to the next phase | `build-phase` |
 | Break a deliverable into work packages | `build-package` |
 | Run a work package through execution, review and close | `build-dispatch` |
@@ -35,6 +36,7 @@ Sized by the project's **profile** (`starter`, `standard`, `saas`, `regulated`).
 - **Business:** Business Analyst, Growth, Privacy and Legal
 - **Build:** Backend, Frontend, Data, DevOps, AI, Documentation, Mechanic (tier-1)
 - **Review:** Code Review, QA, Security, UX and Accessibility
+- **Diagnose:** Debug (takes a work package after two failed attempts, or any package whose cause is unknown)
 - **Operate:** Support Agent, Site Reliability, Maintenance
 
 Agent ids are `build-<name>` (for example `build-qa-sme`); spawn them with the Agent tool, one work package or one task per spawn.

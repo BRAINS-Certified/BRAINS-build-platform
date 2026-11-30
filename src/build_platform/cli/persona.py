@@ -12,23 +12,24 @@ from importlib.resources import files as pkg_files
 from pathlib import Path
 
 import click
-from jinja2 import Template
+from jinja2 import Template, select_autoescape
 
+from build_platform.termout import echo
 from build_platform.paths import find_brains_build_root, state_dir
 
 _VALID_ID = re.compile(r"^build-[a-z][a-z0-9-]+[a-z0-9]$")
 
 _TIER_DEFAULTS = {
     "leadership": {
-        "model": "claude-opus-4-7",
+        "model": "claude-opus-4-8",
         "tools": "Read, Write, Edit, Grep, Glob, Bash, TodoWrite, Agent",
     },
     "executor": {
-        "model": "claude-sonnet-4-6",
+        "model": "claude-sonnet-5",
         "tools": "Read, Write, Edit, Grep, Glob, Bash",
     },
     "read-only": {
-        "model": "claude-sonnet-4-6",
+        "model": "claude-sonnet-5",
         "tools": "Read, Grep, Glob, Bash",
     },
 }
@@ -51,7 +52,7 @@ _DEFAULT_RULES = [
 
 def _load_template() -> Template:
     src = pkg_files("build_platform.templates").joinpath("custom_persona.md.j2").read_text(encoding="utf-8")
-    return Template(src, keep_trailing_newline=True)
+    return Template(src, autoescape=select_autoescape(), keep_trailing_newline=True)
 
 
 def _local_personas_dir(project_root: Path) -> Path:
@@ -64,11 +65,11 @@ def _global_personas_dir() -> Path:
 
 def _emit(payload: dict, *, as_json: bool, exit_code: int = 0) -> None:
     if as_json:
-        click.echo(json.dumps(payload))
+        echo(json.dumps(payload))
     elif "error" in payload:
-        click.echo(f"Error: {payload['error']}", err=True)
+        echo(f"Error: {payload['error']}", err=True)
     else:
-        click.echo(payload.get("message", json.dumps(payload, indent=2)))
+        echo(payload.get("message", json.dumps(payload, indent=2)))
     sys.exit(exit_code)
 
 
@@ -171,11 +172,11 @@ def list_cmd(root, profile_only, as_json):
 
     payload = {"ok": True, "count": len(entries), "profile": profile_name, "personas": entries}
     if as_json:
-        click.echo(json.dumps(payload))
+        echo(json.dumps(payload))
     else:
-        click.echo(f"{len(entries)} personas (* = in this project's '{profile_name}' profile):")
+        echo(f"{len(entries)} personas (* = in this project's '{profile_name}' profile):")
         for e in entries:
-            click.echo(f"  {'*' if e['in_profile'] else ' '} [{e['scope']:6}] {e['id']}")
+            echo(f"  {'*' if e['in_profile'] else ' '} [{e['scope']:6}] {e['id']}")
 
 
 @persona_group.command("install")

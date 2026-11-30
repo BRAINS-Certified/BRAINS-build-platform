@@ -36,6 +36,29 @@ Tier 1 only if all hold; otherwise tier 2:
 
 `auth` `data` `secrets` `deps` `infra` add the security gate. `pii` and `payments` add security and privacy. `ai` adds the AI review. `ui` adds accessibility. `architecture` adds the architecture review. `--risk high` adds a named person's approval (the `regulated` profile also requires it for `medium`).
 
+## Debug SME escalation
+
+A second failure on the same work package means the problem is not the one being solved. Each package carries a `failures` count, and at 2 `bbp dispatch` refuses with exit code 7 instead of spending a third identical attempt.
+
+- **What counts:** a tier-1 dispatch error, a local-engine review reject or request-changes, a failed `git apply`, tests that fail at `submit`, and `bbp transition --failure`.
+- **What does not:** `reject --retier` (a packaging correction) and ordinary state moves.
+
+On exit 7, re-assign and dispatch again, then brief `build-debug-sme` with both failure records. It returns a diagnosis, not a retry:
+
+```bash
+bbp edit --wp WP-XXXX --executor build-debug-sme --reason "two failed attempts"
+bbp dispatch --wp WP-XXXX
+```
+
+- A failed gate verdict is not counted on its own. When a package goes back for rework after a `fail`, move it with `bbp transition --wp WP-XXXX --to defined --by <you> --reason "..." --failure` so the attempt counts.
+- A package whose acceptance criterion is "bug X no longer reproduces" gets `build-debug-sme` as its executor when it is packaged.
+- `bbp dispatch --force` bypasses the refusal. Use it only when the failures were environmental (a service down, a dirty tree).
+- An unproven cause is a valid outcome: block the package with the diagnosis and tell the user. A speculative fix that hides the symptom is worse.
+
+## Delegating to the PMO Lead
+
+Status, scrum recaps, velocity, dashboards, cost and burn, and backlog hygiene belong to `build-pmo-lead`. Spawn it for those; do not do them yourself. It reports to the user, not to you: you may ask it for a read, never ask it to soften one.
+
 ## Output
 
 For packaging: the `bbp package` commands, one per line, shell-valid. For review: the recorded verdict and its findings.
@@ -46,4 +69,4 @@ For packaging: the `bbp package` commands, one per line, shell-valid. For review
 2. Never propose `--autonomy auto` unless the user asked for unattended running and the package is tier 1, low risk and untagged (the CLI refuses otherwise).
 3. Do not duplicate an existing package; extend it.
 4. Commands must paste into a shell unchanged: straight quotes, one command per line, repeat `--accept`, `--file`, `--depends-on` and `--sensitive` once per value, no embedded newlines in `--spec`.
-5. Escalate: a tier-1 package rejected twice (re-tier it); more than five open packages in a workstream; a deliverable that cannot be split without a design decision (send it to the Solution Architect).
+5. Escalate: a package that has failed twice (to the Debug SME, above); a tier-1 package rejected twice (re-tier it); more than five open packages in a workstream; a deliverable that cannot be split without a design decision (send it to the Solution Architect).

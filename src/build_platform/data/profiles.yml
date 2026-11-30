@@ -72,11 +72,12 @@ profiles:
       - build-backend-sme
       - build-frontend-sme
       - build-qa-sme
+      - build-debug-sme
       - build-code-review-sme
       - build-security-sme
       - build-support-lead
       - build-support-agent
-    workstreams: [product, backend, frontend, qa, security, support]
+    workstreams: [product, backend, frontend, qa, debug, security, support]
     human_approval_risks: [high]
     default_sensitive_gates: true
   standard:
@@ -94,6 +95,7 @@ profiles:
       - build-data-sme
       - build-devops-sme
       - build-qa-sme
+      - build-debug-sme
       - build-code-review-sme
       - build-security-sme
       - build-ux-accessibility-sme
@@ -101,7 +103,7 @@ profiles:
       - build-support-lead
       - build-support-agent
       - build-maintenance-sme
-    workstreams: [product, backend, frontend, data, devops, qa, security, docs, support]
+    workstreams: [product, backend, frontend, data, devops, qa, debug, security, docs, support]
     human_approval_risks: [high]
     default_sensitive_gates: true
   saas:
@@ -124,6 +126,7 @@ profiles:
       - build-devops-sme
       - build-sre-sme
       - build-qa-sme
+      - build-debug-sme
       - build-code-review-sme
       - build-security-sme
       - build-ux-accessibility-sme
@@ -131,13 +134,13 @@ profiles:
       - build-support-lead
       - build-support-agent
       - build-maintenance-sme
-    workstreams: [product, growth, backend, frontend, data, ai, devops, reliability, qa, security, privacy, docs, support]
+    workstreams: [product, growth, backend, frontend, data, ai, devops, reliability, qa, debug, security, privacy, docs, support]
     human_approval_risks: [high]
     default_sensitive_gates: true
   regulated:
     title: Regulated
     for: Health, finance, government or certified work. Everything is evidenced; people approve more.
     personas: all
-    workstreams: [product, growth, backend, frontend, data, ai, devops, reliability, qa, security, privacy, governance, docs, support]
+    workstreams: [product, growth, backend, frontend, data, ai, devops, reliability, qa, debug, security, privacy, governance, docs, support]
     human_approval_risks: [medium, high]
     default_sensitive_gates: true

@@ -58,9 +58,18 @@ Order: code review (or orchestrator review) first; then QA, security, privacy, a
 
 **Which verdict:** `pass` = nothing to fix. `advisory` = passes, with findings that may be left or carried into a later package. `fail` = at least one finding must be fixed in this package. A reviewer who writes "must fix" records `fail`, not `advisory`. To carry an advisory finding forward: `bbp edit --wp <later WP> --append-spec "Carried from WP-XXXX: <finding>" --reason "<why>"`.
 
-**A `fail` verdict:** send the package back with `bbp transition --wp WP-XXXX --to defined --by build-pmo-lead --reason "<gate> failed"`, and dispatch again. Do not write anything under `.brains-build/` by hand: the next brief pulls every earlier finding from the ledger, for the executor and the reviewers alike. Earlier verdicts no longer count.
+**A `fail` verdict:** send the package back with `bbp transition --wp WP-XXXX --to defined --by build-pmo-lead --reason "<gate> failed" --failure`, and dispatch again. `--failure` counts the failed attempt toward Debug SME escalation. Do not write anything under `.brains-build/` by hand: the next brief pulls every earlier finding from the ledger, for the executor and the reviewers alike. Earlier verdicts no longer count.
 
 **A package that keeps coming back:** `dispatch` and `bbp gate status` show how many times it has been sent back and warn at three. Stop and check the spec before another round: is it asking for something that is still true and still needed? Narrow it with `bbp edit --wp WP-XXXX --spec "<new>" --reason "<why>"`, split it, or ask the user.
+
+**Debug SME escalation (exit 7):** after two counted failures, `dispatch` refuses with exit 7: the problem is probably not the one being solved. Failed tests at `submit` count on their own; failed gates count through `--failure` above. Re-assign and dispatch again, then brief `build-debug-sme` with both failure records. It returns a diagnosis, not a retry:
+
+```bash
+bbp edit --root . --wp WP-XXXX --executor build-debug-sme --reason "two failed attempts"
+bbp dispatch --root . --wp WP-XXXX --json
+```
+
+`--force` bypasses the refusal; use it only when the failures were environmental (a service down, a dirty tree). If the Debug SME reports the cause as unproven, block the package with its diagnosis and tell the user.
 
 **Approval before the work starts:** a package created with `--approve-before-start` cannot be dispatched (exit 6) until the user agrees in this conversation and you record it: `bbp gate approve-start --wp WP-XXXX --by user:<name> --notes "<what they agreed to>"`.
 

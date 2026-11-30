@@ -89,6 +89,8 @@ Every edit and its reason is in the ledger.
 - The executor can never give a verdict on their own package. If `build-qa-sme` does the work, another agent (normally `build-code-review-sme`) gives the `qa` verdict; the same holds for any reviewer who is also the executor.
 - An agent outside the profile (an estate agent, a custom persona) can be named as executor; the CLI warns and carries on.
 - A workstream that is not yet declared is added the first time a package uses it.
+- A known failure to diagnose and fix, whose acceptance reads "bug X no longer reproduces", goes to `build-debug-sme` (workstream `debug`), even when the fix will land in backend or frontend code. If the cause is known it is an implementation package; if it is not, it is a diagnosis package.
+- Review roles (`build-code-review-sme`, `build-security-sme` and the other gate reviewers) belong in `--consult`, not `--executor`.
 
 ## Don't
 

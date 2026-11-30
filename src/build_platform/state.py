@@ -166,8 +166,15 @@ def update_wp_state(
     by: str,
     event: str,
     at: str | None = None,
+    failure: bool = False,
 ) -> WorkPackage:
     """Mutate a WP's state by appending a history event; rewrite the JSONL line.
+
+    Set ``failure=True`` when the transition records a failed execution attempt
+    (dispatch error, code-review reject, failed apply, failed tests, QA fail).
+    It increments ``wp.failures``, which drives Debug SME escalation. Pass it
+    only for genuine attempt failures — inflating the count escalates work that
+    was never actually tried.
 
     Returns the updated WorkPackage.
     """
@@ -189,6 +196,7 @@ def update_wp_state(
                 wp = wp.model_copy(update={
                     "state": new_state,
                     "history": [*wp.history, WPHistoryEvent(at=at, by=by, event=event)],
+                    "failures": wp.failures + 1 if failure else wp.failures,
                 })
                 updated = wp
             out_lines.append(json.dumps(wp.model_dump(mode="json"), separators=(",", ":")))
@@ -196,7 +204,7 @@ def update_wp_state(
             raise KeyError(f"WP {wp_id} not found")
         _atomic_write(path, "\n".join(out_lines) + "\n")
     ledger.try_append(project_root, "wp.state", actor=by, wp_id=wp_id, at=at, data={
-        "from": from_state, "to": new_state.value, "event": event,
+        "from": from_state, "to": new_state.value, "event": event, "failure": failure,
     })
 
     # Auto-mirror hook (WP-0017): push to GitHub after every state change if

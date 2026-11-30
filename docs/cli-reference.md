@@ -931,3 +931,16 @@ Closes a work package. Exit 6 while gates are outstanding. `--override` needs `-
 
 `bbp submit` result: `scope.changed` (this package's files), `scope.outside_scope` (refused, exit 4), `scope.other_packages` (files owned by another started package).
 `bbp dispatch` and `bbp gate status` results include `rework_rounds`.
+
+## Added in 0.2.2
+
+Brought across from `main` when the 0.2 line was reconciled with it.
+
+| Command | What it does |
+|---|---|
+| `bbp adopt [--no-write]` | Survey an existing codebase (languages, manifests, tests, CI, churn) and write `.brains-build/adopt/survey.json` and `survey.md`. Used by `/build-adopt` |
+| `bbp transition ... --failure` | Count this move as a failed attempt. Use it when sending a package back after a failed gate |
+| `bbp dispatch ... --force` | Dispatch past the Debug SME refusal. Only for environmental failures |
+
+Every work package has a `failures` count. These increment it: tests that fail or time out at `submit`, a tier-1 dispatch error, a local-engine review reject or request-changes, a failed `git apply`, and `transition --failure`. At 2, `bbp dispatch` refuses with exit 7 and names `build-debug-sme`; re-assign with `bbp edit --wp WP --executor build-debug-sme --reason "..."`.
+
