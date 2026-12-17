@@ -6,7 +6,15 @@ intercepted, and at that moment a second, separate ``FileLock`` on the same
 lock file must fail to acquire. If a ``with <lock>:`` is removed or turned
 into a no-op, the second lock succeeds and the test fails, every time.
 
-One test per lock site (12 in all): ledger.append; state.append_work_package,
+The same is checked for the read that comes before the write. Reads are
+intercepted too (``Path.read_text``, ``Path.open`` for reading and
+``Path.glob``), and the last read of the protected data before the first write
+must also have happened while the lock was held. Otherwise moving the read
+outside the lock (so two writers read the same old records, and the second
+write loses the first) would pass.
+
+One test per lock site (12), plus one that the next id is chosen under the lock
+(13 tests in all). The sites are: ledger.append; state.append_work_package,
 append_work_package_with_new_id, update_wp_state, update_work_package_fields; support._mutate_ticket,
 _mutate_incident, new_ticket, save_reply_draft, open_incident,
 record_maintenance, add_maintenance_task.
@@ -44,6 +52,8 @@ class Probe:
 
     def __init__(self, root: Path):
         self.root = root
+        # (how, name, held); how is "open", "write_text", "replace" for writes
+        # and "read_text", "read_open", "glob" for reads.
         self.events: list[tuple[str, str, bool]] = []
         sd = state.state_dir(root)
         self.targets = {
@@ -57,7 +67,7 @@ class Probe:
         self.drafts_lock = support.support_dir(root) / ".support.lock"
 
     def _lock_for(self, path: Path) -> Path | None:
-        if path.parent == self.drafts:
+        if path == self.drafts or path.parent == self.drafts:
             return self.drafts_lock
         name = path.name[:-4] if path.name.endswith(".tmp") else path.name
         if path.parent in (state.state_dir(self.root), support.support_dir(self.root),
@@ -80,7 +90,25 @@ class Probe:
         self.events.append((how, Path(path).name, held))
 
     def writes_to(self, name: str) -> list[bool]:
-        return [held for _how, n, held in self.events if n == name or n == name + ".tmp"]
+        return [held for how, n, held in self.events
+                if (n == name or n == name + ".tmp") and not how.startswith(("read", "glob"))]
+
+    def assert_read_held(self, read_name: str, write_name: str | None = None) -> None:
+        """The last read of ``read_name`` before the first write to ``write_name``
+        (default: the same name) must have happened under the lock."""
+        write_name = write_name or read_name
+        names = {write_name, write_name + ".tmp"}
+        reads_before: list[bool] = []
+        saw_write = False
+        for how, n, held in self.events:
+            if n in names and not how.startswith(("read", "glob")):
+                saw_write = True
+                break
+            if n == read_name and how.startswith(("read", "glob")):
+                reads_before.append(held)
+        assert saw_write, f"no write to {write_name} was seen, so the test proves nothing"
+        assert reads_before, f"no read of {read_name} before the write was seen"
+        assert reads_before[-1], f"{read_name} was read before the write without its lock held"
 
     def assert_held(self, *names: str) -> None:
         for name in names:
@@ -93,11 +121,22 @@ class Probe:
 def probe(proj: Path, monkeypatch) -> Probe:
     p = Probe(proj)
     real_open, real_write_text, real_replace = Path.open, Path.write_text, Path.replace
+    real_read_text, real_glob = Path.read_text, Path.glob
 
     def spy_open(self, mode="r", *a, **kw):
         if any(c in mode for c in "awx+"):
             p.check("open", self)
+        else:
+            p.check("read_open", self)
         return real_open(self, mode, *a, **kw)
+
+    def spy_read_text(self, *a, **kw):
+        p.check("read_text", self)
+        return real_read_text(self, *a, **kw)
+
+    def spy_glob(self, *a, **kw):
+        p.check("glob", self)
+        return real_glob(self, *a, **kw)
 
     def spy_write_text(self, *a, **kw):
         p.check("write_text", self)
@@ -110,6 +149,8 @@ def probe(proj: Path, monkeypatch) -> Probe:
     monkeypatch.setattr(Path, "open", spy_open)
     monkeypatch.setattr(Path, "write_text", spy_write_text)
     monkeypatch.setattr(Path, "replace", spy_replace)
+    monkeypatch.setattr(Path, "read_text", spy_read_text)
+    monkeypatch.setattr(Path, "glob", spy_glob)
     return p
 
 
@@ -124,8 +165,11 @@ def _ticket(root: Path) -> str:
 # --------------------------------------------------------------------- ledger
 
 def test_ledger_append_holds_the_ledger_lock(proj, probe):
+    ledger.append(proj, "test.event", actor="t")  # the first append has nothing to read
+    probe.events.clear()
     ledger.append(proj, "test.event", actor="t")
     probe.assert_held(ledger.ledger_path(proj).name)
+    probe.assert_read_held(ledger.ledger_path(proj).name)
 
 
 # ---------------------------------------------------------------------- state
@@ -169,6 +213,7 @@ def test_update_wp_state_holds_the_wp_lock(proj, probe):
     probe.events.clear()
     state.update_wp_state(proj, wp.id, WPState.DISPATCHED, by="t", event="e")
     probe.assert_held("work-packages.jsonl")
+    probe.assert_read_held("work-packages.jsonl")
 
 
 def test_update_work_package_fields_holds_the_wp_lock(proj, probe):
@@ -176,6 +221,7 @@ def test_update_work_package_fields_holds_the_wp_lock(proj, probe):
     probe.events.clear()
     state.update_work_package_fields(proj, wp.id, {"title": "new"}, by="t", event="e")
     probe.assert_held("work-packages.jsonl")
+    probe.assert_read_held("work-packages.jsonl")
 
 
 # -------------------------------------------------------------------- support
@@ -185,6 +231,7 @@ def test_mutate_ticket_holds_the_support_lock(proj, probe):
     probe.events.clear()
     support.triage_ticket(proj, tid, severity="sev2", by="user:a", at=T0)
     probe.assert_held("tickets.jsonl")
+    probe.assert_read_held("tickets.jsonl")
 
 
 def test_mutate_incident_holds_the_support_lock(proj, probe):
@@ -192,11 +239,13 @@ def test_mutate_incident_holds_the_support_lock(proj, probe):
     probe.events.clear()
     support.add_incident_note(proj, inc.id, "note", by="user:a", at=T0)
     probe.assert_held("incidents.jsonl")
+    probe.assert_read_held("incidents.jsonl")
 
 
 def test_new_ticket_holds_the_support_lock(proj, probe):
     _ticket(proj)
     probe.assert_held("tickets.jsonl")
+    probe.assert_read_held("tickets.jsonl")
 
 
 def test_save_reply_draft_holds_the_support_lock(proj, probe):
@@ -205,19 +254,23 @@ def test_save_reply_draft_holds_the_support_lock(proj, probe):
     path = support.save_reply_draft(proj, tid, "hello", by="user:a", at=T0)
     assert path.exists()
     probe.assert_held(path.name)
+    probe.assert_read_held("drafts", path.name)
 
 
 def test_open_incident_holds_the_support_lock(proj, probe):
     support.open_incident(proj, title="i", severity="sev2", by="user:a", at=T0)
     probe.assert_held("incidents.jsonl")
+    probe.assert_read_held("incidents.jsonl")
 
 
 def test_record_maintenance_holds_the_support_lock(proj, probe):
     support.record_maintenance(proj, "deps-patching", by="user:a", at=T0)
     probe.assert_held("maintenance.yml")
+    probe.assert_read_held("maintenance.yml")
 
 
 def test_add_maintenance_task_holds_the_support_lock(proj, probe):
     support.add_maintenance_task(proj, task_id="extra-task", title="t", cadence_days=7,
                                  owner_persona="build-maintenance-sme", by="user:a", at=T0)
     probe.assert_held("maintenance.yml")
+    probe.assert_read_held("maintenance.yml")
