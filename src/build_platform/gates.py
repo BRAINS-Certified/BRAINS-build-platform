@@ -69,29 +69,53 @@ def required_gates(wp: WorkPackage, config: Config) -> list[str]:
     return wanted
 
 
-def _cycle_start(records: list[dict[str, Any]]) -> int:
-    """Seq of the latest move into `dispatched`; verdicts before it are stale.
+# Moving a WP into any of these states starts a new round: an old approval
+# must not cover new code. A move back to `defined` (a send-back) or to
+# `blocked` starts a round exactly as a fresh `dispatched` does, even with
+# no dispatch in between (WP-0081 rework 2, R5) — a reviewer can act on a WP
+# that sits in `defined` without it ever being formally re-dispatched.
+ROUND_RESET_STATES = {"dispatched", "defined", "blocked"}
 
-    Rework re-dispatches the WP, and an old approval must not cover new code.
-    """
+
+def _cycle_start(records: list[dict[str, Any]]) -> int:
+    """Seq of the latest move into a round-resetting state; verdicts before it are stale."""
     start = 0
     for rec in records:
-        if rec["kind"] == "wp.state" and rec["data"].get("to") == "dispatched":
+        if rec["kind"] == "wp.state" and rec["data"].get("to") in ROUND_RESET_STATES:
             start = rec["seq"]
     return start
 
 
-def _history_floor(project_root: Path, wp_id: str) -> tuple[str | None, list[dict[str, Any]]]:
-    """Time of the latest state change the ledger has no record of, and all such gaps.
+def _history_floor(
+    project_root: Path, wp_id: str
+) -> tuple[int | None, str | None, list[dict[str, Any]]]:
+    """Floor past which a verdict counts, and every history/ledger gap for this WP.
 
     A state change whose ledger record failed (a stuck ledger lock) may be a new
-    dispatch, which `_cycle_start` cannot see. Verdicts given before it are then
-    treated as stale too. This can only make gates stricter, never looser.
-    Edits do not start a cycle, so they are reported but do not move the floor.
+    round (dispatch or send-back), which `_cycle_start` cannot see from the
+    ledger alone. Verdicts recorded before it are then treated as stale too.
+    This can only make gates stricter, never looser.
+
+    Only a gap that itself started a round (`to` in `ROUND_RESET_STATES`, or
+    `to` is ``None`` because the history was written before this field
+    existed — unknown is kept on the strict side) can move the floor. A lost
+    "done" record or a lost mid-review change must not make a finished
+    package look unreviewed (R3). Edits never start a round either.
+
+    The floor is a ledger seq (`floor_seq`), taken from `seq_hint`, wherever
+    available: seq only ever moves forward, so it survives a stepped-back
+    clock and a verdict recorded in the same second (R2), unlike the `at`
+    string. `floor_at` is a fallback, wall-clock floor used only for history
+    written before `seq_hint` existed — strictly weaker, but strictly better
+    than ignoring such a gap.
     """
     gaps = [g for g in ledger.unrecorded_history(project_root) if g["wp_id"] == wp_id]
-    states = [g["at"] for g in gaps if g["kind"] == "state" and g["at"]]
-    return (max(states) if states else None), gaps
+    resets = [g for g in gaps if g["kind"] == "state" and (g["to"] in ROUND_RESET_STATES or g["to"] is None)]
+    seq_hints = [g["seq_hint"] for g in resets if g["seq_hint"] is not None]
+    floor_seq = max(seq_hints) if seq_hints else None
+    legacy_ats = [g["at"] for g in resets if g["seq_hint"] is None and g["at"]]
+    floor_at = max(legacy_ats) if legacy_ats else None
+    return floor_seq, floor_at, gaps
 
 
 def rework_rounds(records: list[dict[str, Any]]) -> int:
@@ -143,11 +167,15 @@ def gate_status(project_root: Path, wp: WorkPackage, config: Config) -> dict[str
     """Current verdict per required gate, plus what is still outstanding."""
     records = ledger.records_for_wp(project_root, wp.id)
     start = _cycle_start(records)
-    floor, gaps = _history_floor(project_root, wp.id)
+    floor_seq, floor_at, gaps = _history_floor(project_root, wp.id)
     latest: dict[str, dict[str, Any]] = {}
     overrides: list[dict[str, Any]] = []
     for rec in records:
-        if rec["seq"] <= start or (floor and rec["at"] <= floor):
+        if rec["seq"] <= start:
+            continue
+        if floor_seq is not None and rec["seq"] <= floor_seq:
+            continue
+        if floor_at is not None and rec["at"] <= floor_at:
             continue
         if rec["kind"] == "gate.verdict":
             latest[rec["data"]["gate"]] = rec

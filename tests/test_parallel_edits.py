@@ -262,3 +262,74 @@ def test_edit_that_becomes_a_no_op_under_the_lock_changes_nothing(project, monke
     r = CliRunner().invoke(edit_cmd, ["--root", str(root), "--wp", wp, "--title", "same"])
     assert r.exit_code == 1
     assert len(state.load_wp_state(root)[wp].history) == 1
+
+
+# ----------------------------------------------------------- audit (R1)
+
+AUDIT_N = 8
+AUDIT_WRAPPER = """
+import sys, time, pathlib
+from datetime import datetime, timezone
+go = pathlib.Path(sys.argv[1])
+ready = pathlib.Path(sys.argv[2])
+root = pathlib.Path(sys.argv[3])
+from build_platform.audit import AuditEntry, write_audit
+ready.touch()
+deadline = time.time() + 60
+while not go.exists() and time.time() < deadline:
+    time.sleep(0.002)
+e = AuditEntry(wp_id="WP-0001",
+               timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+               persona="build-backend-sme", model="m", tier=2, runtime_seconds=1.0,
+               result="done")
+p = write_audit(root, e)
+print(p.name)
+"""
+
+
+def _run_parallel_audit(tmp: Path, n: int) -> list[subprocess.CompletedProcess]:
+    """Same barrier as `run_parallel`, but for direct `write_audit` calls."""
+    go = tmp / "go-audit"
+    go.unlink(missing_ok=True)
+    procs, readies = [], []
+    for i in range(n):
+        ready = tmp / f"ready-audit-{i}"
+        ready.unlink(missing_ok=True)
+        readies.append(ready)
+        procs.append(subprocess.Popen(
+            [sys.executable, "-c", AUDIT_WRAPPER, str(go), str(ready), str(tmp)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
+    deadline = time.time() + 60
+    while not all(r.exists() for r in readies) and time.time() < deadline:
+        time.sleep(0.01)
+    go.touch()
+    out = []
+    for p in procs:
+        stdout, stderr = p.communicate(timeout=120)
+        out.append(subprocess.CompletedProcess(p.args, p.returncode, stdout, stderr))
+    return out
+
+
+def test_parallel_audit_writes_never_overwrite_each_other(tmp_path):
+    """Several writers racing for the same wp_id and the same second-resolution
+    timestamp must each keep their own file: before the fix, `write_audit`
+    named the file by wp_id and second and wrote it with no lock and no
+    exclusive create, so the later writers silently overwrote the earlier
+    ones' file (about one run in four lost at least one file under this much
+    overlap, every time all writers landed in the same second)."""
+    from build_platform.state import init_state_tree
+    init_state_tree(tmp_path)
+    results = _run_parallel_audit(tmp_path, AUDIT_N)
+    for r in results:
+        assert r.returncode == 0, r.stdout + r.stderr
+    names = [r.stdout.strip() for r in results]
+    assert len(set(names)) == AUDIT_N, f"two writers were handed the same audit filename: {names}"
+    audit_dir = tmp_path / ".brains-build" / "audit"
+    on_disk = sorted(p.name for p in audit_dir.glob("*.md"))
+    assert on_disk == sorted(names), (
+        f"a later write overwrote an earlier one: reported {sorted(names)}, found {on_disk}")
+    index_lines = [ln for ln in (audit_dir / "index.jsonl").read_text(encoding="utf-8").splitlines()
+                   if ln.strip()]
+    assert len(index_lines) == AUDIT_N
+    v = ledger.verify(tmp_path)
+    assert v["ok"], v["problems"]

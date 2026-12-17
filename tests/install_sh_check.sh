@@ -46,6 +46,28 @@ py="$(newenv old)"
 install old "$py"; cat "$TMP/out-old"
 check "old filelock: exits 0" "$(cat "$TMP/rc-old")"
 check "old filelock: now the pinned version" "$([ "$(flv "$py")" = "$(sed -n 's/^filelock==\(.*\)$/\1/p' "$REPO/requirements.txt")" ]; echo $?)"
+check "old filelock: pip requirement printed quoted" "$(grep -q "Running pip:.*'filelock>=" "$TMP/out-old"; echo $?)"
+check "old filelock: launcher sets PYTHONSAFEPATH=1" "$(grep -q '^export PYTHONSAFEPATH=1$' "$TMP/home-old/bin/bbp"; echo $?)"
+
+# 2b. pyproject.toml itself unreadable (no [project] dependencies at all): a
+# distinct message from "a dependency line could not be read" (R7).
+mkdir -p "$TMP/nodeps/scripts"
+cp "$REPO/install.sh" "$REPO/requirements.txt" "$TMP/nodeps/"
+cp "$REPO/scripts/check_requirements.py" "$TMP/nodeps/scripts/"
+printf '[tool.other]\nx = 1\n' > "$TMP/nodeps/pyproject.toml"
+install_from() { # name python root [extra env...]
+  local name="$1" py="$2" root="$3"; shift 3
+  mkdir -p "$TMP/home-$name/bin"
+  env "$@" HOME="$TMP/home-$name" CLAUDE_HOME="$TMP/home-$name/.claude" \
+      BBP_BIN_DIR="$TMP/home-$name/bin" PYTHON="$py" PATH="$TMP/home-$name/bin:/usr/bin:/bin" \
+      /bin/bash "$root/install.sh" > "$TMP/out-$name" 2>&1
+  echo $? > "$TMP/rc-$name"
+}
+install_from nodeps "$py" "$TMP/nodeps"
+cat "$TMP/out-nodeps"
+check "unreadable pyproject: exits 1" "$([ "$(cat "$TMP/rc-nodeps")" = 1 ]; echo $?)"
+check "unreadable pyproject: says 'itself'" "$(grep -q "itself could not be read" "$TMP/out-nodeps"; echo $?)"
+check "unreadable pyproject: not the per-line message" "$(! grep -q "a dependency line in" "$TMP/out-nodeps"; echo $?)"
 
 # 3. BBP_NO_PIP=1 with an old version: stop, change nothing.
 py="$(newenv nopip)"

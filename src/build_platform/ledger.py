@@ -144,12 +144,19 @@ def try_append(project_root: Path, kind: str, **kwargs: Any) -> dict[str, Any] |
         import sys
 
         reason = str(exc)
+        # "Free the lock" is only the right next step for an actual lock
+        # timeout. Any other failure (a full disk, a permission error, ...)
+        # is not fixed by freeing a lock, and telling someone to do that is
+        # misleading (WP-0081 rework 2, R7).
         if isinstance(exc, filelock.Timeout):
             reason = (f"the ledger lock {exc.lock_file} stayed held for the whole wait "
                       f"(a stuck bbp command is probably holding it)")
+            next_step = "Free the lock, then run"
+        else:
+            next_step = "Fix the problem above, then run"
         print(f"[build-platform] The change was saved, but its ledger record ({kind}) was NOT "
               f"written: {reason}. Do not run the command again: the change itself is already "
-              f"saved, and running it again would repeat it. Free the lock, then run "
+              f"saved, and running it again would repeat it. {next_step} "
               f"`bbp govern verify` to see what has no ledger record.", file=sys.stderr)
         return None
 
@@ -165,8 +172,11 @@ def unrecorded_history(project_root: Path) -> list[dict[str, Any]]:
     one record (``wp.state`` or ``wp.edited``) to the ledger, with the same
     time, actor and event text. An event with no matching record means the
     ledger write failed (for example a stuck lock) after the package was saved.
-    Each item has ``wp_id``, ``at``, ``by``, ``event`` and ``kind``
-    (``"edit"`` for edits, ``"state"`` for everything else).
+    Each item has ``wp_id``, ``at``, ``by``, ``event``, ``kind``
+    (``"edit"`` for edits, ``"state"`` for everything else), ``to`` (the
+    state a state-change gap moved the WP to, or ``None`` for an edit or for
+    history written before WP-0081 rework 2) and ``seq_hint`` (the ledger's
+    own head seq when the event was written, or ``None`` for the same reason).
 
     The package file is read first, then the ledger, because the ledger record
     is written after the package: a command running at this moment can only
@@ -195,8 +205,48 @@ def unrecorded_history(project_root: Path) -> list[dict[str, Any]]:
             text = ev.get("event") or ""
             missing.append({"wp_id": wp.get("id"), "at": ev.get("at"), "by": ev.get("by"),
                             "event": text,
-                            "kind": "edit" if text.startswith("edit:") else "state"})
+                            "kind": "edit" if text.startswith("edit:") else "state",
+                            "to": ev.get("to"), "seq_hint": ev.get("seq_hint")})
     return missing
+
+
+def acknowledged_gap_keys(project_root: Path) -> set[tuple[Any, Any, Any]]:
+    """``(wp_id, at, event)`` of every gap a person has acknowledged."""
+    keys: set[tuple[Any, Any, Any]] = set()
+    for rec in iter_records(project_root):
+        if rec.get("kind") == "gap.acknowledged":
+            data = rec.get("data") or {}
+            keys.add((rec.get("wp_id"), data.get("at"), data.get("event")))
+    return keys
+
+
+def acknowledge_gap(
+    project_root: Path, *, wp_id: str, at: str, event: str, by: str, reason: str
+) -> dict[str, Any]:
+    """Record that a named person has seen and accepted one specific gap.
+
+    This never removes or rewrites anything and never restores a dropped
+    verdict: it only adds a ``gap.acknowledged`` record naming the missing
+    event, so `govern verify` and `govern status` can stop treating it as a
+    new, unexplained problem while still listing it as an acknowledged gap.
+    Raises ``ValueError`` if no current gap matches, or if ``by`` is not a
+    named person.
+    """
+    if not by.startswith("user:"):
+        raise ValueError("Acknowledging a gap needs a named person: use --by user:<name>.")
+    match = next(
+        (g for g in unrecorded_history(project_root)
+         if g["wp_id"] == wp_id and g["at"] == at and g["event"] == event),
+        None,
+    )
+    if match is None:
+        raise ValueError(
+            f"No unrecorded history event for {wp_id} at {at} with that exact text. "
+            "Run `bbp govern verify` to see the gaps as they are right now."
+        )
+    return append(project_root, "gap.acknowledged", actor=by, wp_id=wp_id, data={
+        "at": at, "event": event, "original_by": match["by"], "reason": reason,
+    })
 
 
 def verify(project_root: Path) -> dict[str, Any]:
@@ -254,14 +304,19 @@ def verify(project_root: Path) -> dict[str, Any]:
                              "detail": f"{rel} was changed after it was recorded"})
 
     unrecorded = unrecorded_history(project_root)
+    acked = acknowledged_gap_keys(project_root)
+    unrecorded_out: list[dict[str, Any]] = []
     for item in unrecorded:
-        problems.append({"seq": None, "type": "unrecorded", "detail": (
-            f"{item['wp_id']} history event at {item['at']} by {item['by']} "
-            f"({item['event'][:80]!r}) has no ledger record")})
+        is_acked = (item["wp_id"], item["at"], item["event"]) in acked
+        unrecorded_out.append({**item, "acknowledged": is_acked})
+        if not is_acked:
+            problems.append({"seq": None, "type": "unrecorded", "detail": (
+                f"{item['wp_id']} history event at {item['at']} by {item['by']} "
+                f"({item['event'][:80]!r}) has no ledger record")})
 
     return {"ok": not problems, "records": count, "head": last_hash,
             "files_checked": len(file_hashes), "problems": problems,
-            "unrecorded": unrecorded}
+            "unrecorded": unrecorded_out}
 
 
 def records_for_wp(project_root: Path, wp_id: str) -> list[dict[str, Any]]:

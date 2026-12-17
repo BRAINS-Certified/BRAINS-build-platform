@@ -8,7 +8,9 @@ its minimum, in the Python that runs this script.
 ``--python`` prints which Python is running this script, and nothing else.
 
 Exit status: 0 = checked (the list may be empty), 3 = a requirement line could
-not be read. The installers stop on 3 instead of skipping the line.
+not be read, 4 = pyproject.toml itself could not be read (missing, unreadable,
+not valid TOML, or with no ``[project] dependencies``). The installers stop on
+either instead of skipping the problem.
 
 Only ``name`` and ``name>=version`` are understood on purpose. Anything else
 (``<``, ``~=``, ``==``, extras, markers) stops the installer, so a requirement
@@ -71,12 +73,35 @@ def version_key(text: str) -> tuple[Any, ...] | None:
     return (int(m.group("epoch") or 0), tuple(release), pre_key, post_key, dev_key)
 
 
+class UnreadablePyproject(Exception):
+    """pyproject.toml itself could not be read as a dependency list.
+
+    Distinct from ``ValueError`` (one bad dependency line, which the
+    installer could in principle point at): this is the whole file missing,
+    unreadable, not valid TOML, or with no ``[project] dependencies``.
+    """
+
+
 def read_requirements(pyproject: str) -> list[tuple[str, str, str | None]]:
-    """(line, name, minimum) for each dependency. Raises ValueError on a line it cannot read."""
+    """(line, name, minimum) for each dependency.
+
+    Raises ``UnreadablePyproject`` if the file itself cannot be read as a
+    dependency list, or ``ValueError`` on one dependency line it cannot read.
+    """
     import tomllib  # Python 3.11+; imported here so `--python` still works on an older one
 
-    with open(pyproject, "rb") as f:
-        deps = tomllib.load(f)["project"]["dependencies"]
+    try:
+        with open(pyproject, "rb") as f:
+            data = tomllib.load(f)
+    except OSError as exc:
+        raise UnreadablePyproject(f"{pyproject}: {exc.strerror or exc}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise UnreadablePyproject(f"{pyproject} is not valid TOML: {exc}") from exc
+    try:
+        deps = data["project"]["dependencies"]
+    except (KeyError, TypeError) as exc:
+        raise UnreadablePyproject(
+            f"{pyproject} has no readable [project] dependencies list") from exc
     out = []
     for dep in deps:
         m = _REQUIREMENT.match(dep.strip())
@@ -112,6 +137,10 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         requirements = read_requirements(argv[1])
+    except UnreadablePyproject as exc:
+        print(f"Cannot read {exc}. Fix the file, or re-run with the right PYTHON "
+              f"and working directory.", file=sys.stderr)
+        return 4
     except ValueError as exc:
         print(f"Cannot read the requirement line {str(exc)!r} in {argv[1]}. "
               f"Only 'name' and 'name>=version' are understood; fix the line or the installer.",

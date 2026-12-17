@@ -100,3 +100,37 @@ def test_a_plain_name_needs_only_to_be_installed(tmp_path, fake_site):
 
 def test_the_repo_pyproject_is_readable_and_met():
     assert cr.main(["x", str(REPO / "pyproject.toml")]) == 0
+
+
+# ------------------------------------------------- R7: the file itself unreadable
+
+def test_a_missing_pyproject_gives_a_clear_message_not_a_line_message(tmp_path, capsys):
+    missing = tmp_path / "pyproject.toml"
+    assert cr.main(["x", str(missing)]) == 4
+    err = capsys.readouterr().err
+    assert str(missing) in err
+    assert "requirement line" not in err  # that message is for one bad line, not the whole file
+
+
+def test_an_unreadable_pyproject_gives_a_clear_message(tmp_path, capsys):
+    path = _write(tmp_path, ["click>=8.1"])
+    path.chmod(0o000)
+    try:
+        assert cr.main(["x", str(path)]) == 4
+    finally:
+        path.chmod(0o644)
+    assert str(path) in capsys.readouterr().err
+
+
+def test_a_malformed_toml_file_gives_a_clear_message(tmp_path, capsys):
+    path = tmp_path / "pyproject.toml"
+    path.write_text("this is not = [valid toml\n")
+    assert cr.main(["x", str(path)]) == 4
+    assert str(path) in capsys.readouterr().err
+
+
+def test_a_pyproject_with_no_dependencies_list_gives_a_clear_message(tmp_path, capsys):
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[tool.other]\nx = 1\n')
+    assert cr.main(["x", str(path)]) == 4
+    assert str(path) in capsys.readouterr().err

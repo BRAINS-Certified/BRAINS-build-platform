@@ -76,14 +76,31 @@ try {
     Check "unreadable line: says which line" ($r.Out -match "Cannot read the requirement line")
     Check "unreadable line: filelock left as it was" ((Get-FilelockVersion $py) -eq "3.20.0")
 
+    # 2b. pyproject.toml itself unreadable (no [project] dependencies at all): a
+    # distinct message from "a dependency line could not be read" (R7).
+    $nodeps = Join-Path $Tmp "nodeps"
+    New-Item -ItemType Directory -Path $nodeps | Out-Null
+    Copy-Item (Join-Path $Repo "install.ps1") $nodeps
+    Copy-Item (Join-Path $Repo "requirements.txt") $nodeps
+    Copy-Item -Recurse (Join-Path $Repo "scripts") $nodeps
+    [System.IO.File]::WriteAllText((Join-Path $nodeps "pyproject.toml"), "[tool.other]`nx = 1`n")
+    $r = Invoke-Installer $py "nodeps" $nodeps $false
+    Check "unreadable pyproject: exits 1" ($r.Code -eq 1)
+    Check "unreadable pyproject: says 'itself'" ($r.Out -match "itself could not be read")
+    Check "unreadable pyproject: not the per-line message" ($r.Out -notmatch "a dependency line in")
+
     # 3. Old filelock, pip on: upgraded to the reviewed version; skills, agents, launcher written.
     $r = Invoke-Installer $py "pip" $Repo $false
     if ($r.Code -ne 0) { Write-Output $r.Out }
     Check "pip: exits 0" ($r.Code -eq 0)
     $v = Get-FilelockVersion $py
     Check "pip: filelock replaced (now $v)" ($v -ne "3.20.0" -and [version]($v -replace '[^0-9.].*$', '') -ge [version]"4.3.0")
-    Check "pip: launcher written" (Test-Path (Join-Path $r.Home "bin\bbp.cmd"))
+    $launcherPath = Join-Path $r.Home "bin\bbp.cmd"
+    Check "pip: launcher written" (Test-Path $launcherPath)
     Check "pip: skills installed" ((Get-ChildItem -Directory (Join-Path $r.Home ".claude\skills") -ErrorAction SilentlyContinue).Count -gt 0)
+    $launcherText = Get-Content $launcherPath -Raw
+    Check "launcher sets PYTHONSAFEPATH=1" ($launcherText -match "PYTHONSAFEPATH=1")
+    Check "launcher does not leave a trailing empty PYTHONPATH entry" ($launcherText -match "if defined PYTHONPATH")
 
     # 4. Up to date: no pip run.
     $r = Invoke-Installer $py "again" $Repo $true

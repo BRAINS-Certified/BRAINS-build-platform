@@ -43,6 +43,9 @@ stale="$(requirement_check)" || rc=$?
 if [[ "$rc" -eq 3 ]]; then
   echo "Stopped: a dependency line in $here/pyproject.toml could not be read (see above)." >&2
   exit 1
+elif [[ "$rc" -eq 4 ]]; then
+  echo "Stopped: $here/pyproject.toml itself could not be read (see above)." >&2
+  exit 1
 elif [[ "$rc" -ne 0 ]]; then
   echo "Could not check the dependency minimums in $here/pyproject.toml with $python." >&2
   echo "Python 3.11 or newer is needed (re-run with PYTHON=/path/to/python)." >&2
@@ -62,7 +65,9 @@ if [[ -n "$stale" ]]; then
     done <<EOF
 $stale
 EOF
-    echo "Running pip: $python -m pip install --upgrade -c $here/requirements.txt ${reqs[*]}"
+    printf 'Running pip: %s -m pip install --upgrade -c %s' "$python" "$here/requirements.txt"
+    for req in "${reqs[@]}"; do printf " '%s'" "$req"; done
+    printf '\n'
     if "$python" -m pip install --upgrade -c "$here/requirements.txt" "${reqs[@]}"; then
       rc=0
       after="$(requirement_check)" || rc=$?
@@ -110,6 +115,7 @@ cat > "$bin_dir/bbp" <<LAUNCH
 #!/usr/bin/env bash
 # BRAINS Build Platform launcher (written by install.sh).
 export PYTHONPATH="$here/src\${PYTHONPATH:+:\$PYTHONPATH}"
+export PYTHONSAFEPATH=1
 exec "$python" -m build_platform.cli.main "\$@"
 LAUNCH
 chmod +x "$bin_dir/bbp"

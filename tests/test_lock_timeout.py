@@ -160,6 +160,25 @@ def test_try_append_gives_up_and_warns(proj, capsys):
     assert str(ledger_lock(proj)) in err
     assert snapshot(proj) == before
     assert ledger.verify(proj)["ok"]
+    assert "Free the lock" in err  # this one really is a lock timeout
+
+
+def test_try_append_says_free_the_lock_only_for_a_lock_error(proj, capsys, monkeypatch):
+    """A non-lock failure (a full disk, a permission error, ...) must not be
+    told to "free the lock": that is not the fix, and saying so is misleading
+    (WP-0081 rework 2, R7)."""
+    seed(proj)
+
+    def boom(*a, **k):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(ledger, "append", boom)
+    result = ledger.try_append(proj, "test.event", actor="t")
+    assert result is None
+    err = capsys.readouterr().err
+    assert "No space left on device" in err
+    assert "Free the lock" not in err
+    assert "Fix the problem above, then run" in err
 
 
 def test_a_stuck_ledger_lock_does_not_stop_a_state_change(proj, capsys):

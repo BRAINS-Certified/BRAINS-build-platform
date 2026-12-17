@@ -1,5 +1,6 @@
 """Append-only audit trail under .brains-build/audit/."""
 import json
+import os
 from pathlib import Path
 from importlib.resources import files
 from typing import Literal
@@ -36,14 +37,34 @@ def _template() -> Template:
     return Template(src, autoescape=select_autoescape(), keep_trailing_newline=True)
 
 
+def _create_unique(directory: Path, stem: str, suffix: str) -> tuple[Path, int]:
+    """Exclusively create ``stem+suffix``, or ``stem-2+suffix``, ``stem-3+suffix``, ...
+
+    Two writers racing for the same name can both call this at once: each
+    ``os.open`` with ``O_CREAT | O_EXCL`` either wins a name outright or fails
+    with ``FileExistsError``, so no writer ever overwrites another's file, and
+    the first writer still gets the plain, unsuffixed name old tooling expects.
+    """
+    n = 1
+    while True:
+        name = f"{stem}{suffix}" if n == 1 else f"{stem}-{n}{suffix}"
+        candidate = directory / name
+        try:
+            fd = os.open(str(candidate), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            return candidate, fd
+        except FileExistsError:
+            n += 1
+
+
 def write_audit(project_root: Path, entry: AuditEntry) -> Path:
     audit_dir = state_dir(project_root) / "audit"
     audit_dir.mkdir(parents=True, exist_ok=True)
     safe_ts = entry.timestamp.replace(":", "").replace("-", "")
-    filename = f"{entry.wp_id}-{safe_ts}.md"
-    path = audit_dir / filename
+    stem = f"{entry.wp_id}-{safe_ts}"
     rendered = _template().render(**entry.model_dump())
-    path.write_text(rendered, encoding="utf-8")
+    path, fd = _create_unique(audit_dir, stem, ".md")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(rendered)
 
     # Append compact JSON line to index (all fields except notes)
     index_path = audit_dir / "index.jsonl"
@@ -54,7 +75,7 @@ def write_audit(project_root: Path, entry: AuditEntry) -> Path:
     # Vouch for the rendered file in the ledger: `govern verify` re-hashes it,
     # so an audit entry edited after the fact is detected.
     ledger.try_append(project_root, "audit", actor=entry.persona, wp_id=entry.wp_id, data={
-        "file": f"audit/{filename}", "file_sha256": ledger.sha256_file(path),
+        "file": f"audit/{path.name}", "file_sha256": ledger.sha256_file(path),
         "result": entry.result, "model": entry.model, "tier": entry.tier,
         "tokens_in": entry.tokens_in, "tokens_out": entry.tokens_out,
         "cost_usd": entry.cost_usd,

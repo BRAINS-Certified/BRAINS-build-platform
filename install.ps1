@@ -37,6 +37,9 @@ function Get-StaleRequirements {
     if ($code -eq 3) {
         Stop-Install "Stopped: a dependency line in $Pyproject could not be read (see above)."
     }
+    if ($code -eq 4) {
+        Stop-Install "Stopped: $Pyproject itself could not be read (see above)."
+    }
     if ($code -ne 0) {
         Stop-Install ("Could not check the dependency minimums in $Pyproject with $Python.`n" +
             "Python 3.11 or newer is needed (set `$env:PYTHON to its path).")
@@ -70,7 +73,8 @@ if ($stale.Count -gt 0) {
     if (-not (Test-Path $Constraints)) {
         Stop-Install "requirements.txt is missing, so the reviewed versions cannot be used. Stopping."
     }
-    Write-Output "Running pip: $Python -m pip install --upgrade -c $Constraints $($stale -join ' ')"
+    $quotedRun = ($stale | ForEach-Object { "'$_'" }) -join " "
+    Write-Output "Running pip: $Python -m pip install --upgrade -c $Constraints $quotedRun"
     $pipArgs = @("-m", "pip", "install", "--upgrade", "-c", $Constraints) + $stale
     & $Python @pipArgs
     if ($LASTEXITCODE -ne 0) {
@@ -110,7 +114,13 @@ Get-ChildItem -File (Join-Path (Join-Path $Here "agents") "*.md") | ForEach-Obje
 if (-not (Test-Path $BinDir)) { New-Item -ItemType Directory -Path $BinDir -Force | Out-Null }
 $PythonPath = (& $Python -c "import sys; print(sys.executable)").Trim()
 $Src = Join-Path $Here "src"
-$Launcher = "@echo off`r`nset `"PYTHONPATH=$Src;%PYTHONPATH%`"`r`n`"$PythonPath`" -m build_platform.cli.main %*"
+# `if defined PYTHONPATH` avoids leaving a trailing `;` (an empty PYTHONPATH
+# entry, which Python reads as "add the current directory") when the launcher
+# runs in a shell where PYTHONPATH was never set.
+$Launcher = "@echo off`r`n" +
+    "if defined PYTHONPATH (set `"PYTHONPATH=$Src;%PYTHONPATH%`") else (set `"PYTHONPATH=$Src`")`r`n" +
+    "set `"PYTHONSAFEPATH=1`"`r`n" +
+    "`"$PythonPath`" -m build_platform.cli.main %*"
 $Launcher | Set-Content -Encoding ascii (Join-Path $BinDir "bbp.cmd")
 Write-Output "  installed launcher: $(Join-Path $BinDir 'bbp.cmd') (add this folder to PATH if it is not there)"
 

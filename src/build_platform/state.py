@@ -195,9 +195,21 @@ def update_wp_state(
     """
     from datetime import datetime, timezone
 
-    at = at or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    explicit_at = at
     path = state_dir(project_root) / "work-packages.jsonl"
     with _wp_lock(project_root):
+        # `at` (when the caller did not pin one) and `seq_hint` are both taken
+        # here, inside the lock, right before the write — not before it was
+        # requested. A command that waited for this lock must not stamp an
+        # earlier time than events that landed in the ledger while it waited
+        # (WP-0081 rework 2, R2). `seq_hint` is the ledger's own head seq at
+        # this moment: a plain integer, so a stepped-back clock or a verdict
+        # recorded in the same second cannot make a stale approval look fresh
+        # again. It is independent of `at`, including when a caller pins `at`
+        # for a backfill or migration.
+        at = explicit_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
+        head = ledger.head(project_root)
+        seq_hint = head["seq"] if head else 0
         lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
         out_lines: list[str] = []
         updated: WorkPackage | None = None
@@ -210,7 +222,8 @@ def update_wp_state(
                 from_state = wp.state.value
                 wp = wp.model_copy(update={
                     "state": new_state,
-                    "history": [*wp.history, WPHistoryEvent(at=at, by=by, event=event)],
+                    "history": [*wp.history, WPHistoryEvent(
+                        at=at, by=by, event=event, to=new_state.value, seq_hint=seq_hint)],
                     "failures": wp.failures + 1 if failure else wp.failures,
                 })
                 updated = wp
