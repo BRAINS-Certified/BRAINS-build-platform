@@ -13,9 +13,11 @@ must also have happened while the lock was held. Otherwise moving the read
 outside the lock (so two writers read the same old records, and the second
 write loses the first) would pass.
 
-One test per lock site (12), plus one that the next id is chosen under the lock
-(13 tests in all). The sites are: ledger.append; state.append_work_package,
-append_work_package_with_new_id, update_wp_state, update_work_package_fields; support._mutate_ticket,
+One test per lock site (12), plus one that the next id is chosen under the lock,
+plus two for ``edit_work_package`` (its write and read are under the lock, and the
+caller's ``plan`` runs under it too: 15 tests in all). The sites are: ledger.append;
+state.append_work_package, append_work_package_with_new_id, update_wp_state,
+update_work_package_fields, edit_work_package, declare_workstream; support._mutate_ticket,
 _mutate_incident, new_ticket, save_reply_draft, open_incident,
 record_maintenance, add_maintenance_task.
 """
@@ -222,6 +224,52 @@ def test_update_work_package_fields_holds_the_wp_lock(proj, probe):
     state.update_work_package_fields(proj, wp.id, {"title": "new"}, by="t", event="e")
     probe.assert_held("work-packages.jsonl")
     probe.assert_read_held("work-packages.jsonl")
+
+
+def test_edit_work_package_builds_the_edit_under_the_wp_lock(proj, probe):
+    """The plan callback sees the package, so it must run with the lock held."""
+    wp = _wp(proj)
+    probe.events.clear()
+    held_when_planned = []
+
+    def plan(current):
+        second = REAL_FILELOCK(str(state.state_dir(proj) / "work-packages.jsonl.lock"), timeout=0)
+        try:
+            second.acquire()
+        except filelock.Timeout:
+            held_when_planned.append(True)
+        else:
+            second.release()
+            held_when_planned.append(False)
+        return {"spec": current.spec + " more"}, "e"
+
+    state.edit_work_package(proj, wp.id, plan, by="t")
+    assert held_when_planned == [True]
+    probe.assert_held("work-packages.jsonl")
+    probe.assert_read_held("work-packages.jsonl")
+
+
+def test_declare_workstream_reads_and_writes_under_its_lock(proj, monkeypatch):
+    from build_platform.schemas import Workstream
+    seen = []
+    real_load = state.load_workstreams
+
+    def spy(root):
+        second = REAL_FILELOCK(str(state.state_dir(root) / "workstreams.yml.lock"), timeout=0)
+        try:
+            second.acquire()
+        except filelock.Timeout:
+            seen.append(True)
+        else:
+            second.release()
+            seen.append(False)
+        return real_load(root)
+
+    state.save_workstreams(proj, [])
+    monkeypatch.setattr(state, "load_workstreams", spy)
+    assert state.declare_workstream(proj, Workstream(
+        id="w", owner_persona="build-backend-sme", review_persona="x", description="d"))
+    assert seen == [True]
 
 
 # -------------------------------------------------------------------- support

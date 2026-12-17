@@ -2,7 +2,7 @@
 import json
 import sys
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 
 import filelock
 from ruamel.yaml import YAML
@@ -90,6 +90,20 @@ def save_workstreams(project_root: Path, workstreams: Iterable[Workstream]) -> N
     payload = {"workstreams": [w.model_dump(mode="json") for w in workstreams]}
     with path.open("w", encoding="utf-8") as f:
         _yaml.dump(payload, f)
+
+
+def declare_workstream(project_root: Path, workstream: Workstream) -> bool:
+    """Add a workstream if no workstream has its id; True if it was added.
+
+    The read and the write happen under one lock, so two packages that name
+    different new workstreams at the same moment both get declared.
+    """
+    with file_lock(state_dir(project_root) / "workstreams.yml.lock"):
+        current = load_workstreams(project_root)
+        if any(w.id == workstream.id for w in current):
+            return False
+        save_workstreams(project_root, [*current, workstream])
+    return True
 
 
 def load_workstreams(project_root: Path) -> list[Workstream]:
@@ -249,15 +263,35 @@ def update_work_package_fields(
 
     Appends a single history event describing the edit. Returns the updated WP.
     Raises ValueError for non-editable keys, KeyError if wp_id is not found.
+    The values in ``updates`` are fixed before the lock is taken; an edit that
+    builds its new value from the current package (append to the spec, add to
+    a list) must use :func:`edit_work_package` instead.
     """
-    from datetime import datetime, timezone
-
     disallowed = set(updates) - _EDITABLE_FIELDS
     if disallowed:
         raise ValueError(
             f"Cannot edit fields: {sorted(disallowed)}. "
             f"Editable fields: {sorted(_EDITABLE_FIELDS)}."
         )
+    return edit_work_package(project_root, wp_id, lambda _wp: (updates, event), by=by, at=at)
+
+
+def edit_work_package(
+    project_root: Path,
+    wp_id: str,
+    plan: Callable[[WorkPackage], tuple[dict, str]],
+    *,
+    by: str,
+    at: str | None = None,
+) -> WorkPackage:
+    """Read the package, build the edit from it and write it, all under one lock.
+
+    ``plan(current_wp)`` returns ``(updates, history_event_text)``. It runs with
+    the work-package lock held and sees the package as it is right now, so two
+    parallel edits that each add to the same field both land. ``plan`` may
+    raise; nothing is written then. It must not take the work-package lock.
+    """
+    from datetime import datetime, timezone
 
     at = at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     path = state_dir(project_root) / "work-packages.jsonl"
@@ -265,11 +299,21 @@ def update_work_package_fields(
         lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
         out_lines: list[str] = []
         updated: WorkPackage | None = None
+        fields: list[str] = []
+        event = ""
         for raw in lines:
             if not raw.strip():
                 continue
             wp = WorkPackage.model_validate_json(raw)
             if wp.id == wp_id:
+                updates, event = plan(wp)
+                disallowed = set(updates) - _EDITABLE_FIELDS
+                if disallowed:
+                    raise ValueError(
+                        f"Cannot edit fields: {sorted(disallowed)}. "
+                        f"Editable fields: {sorted(_EDITABLE_FIELDS)}."
+                    )
+                fields = sorted(updates)
                 payload = dict(updates)
                 payload["history"] = [*wp.history, WPHistoryEvent(at=at, by=by, event=event)]
                 wp = wp.model_copy(update=payload)
@@ -279,7 +323,7 @@ def update_work_package_fields(
             raise KeyError(f"WP {wp_id} not found")
         _atomic_write(path, "\n".join(out_lines) + "\n")
     ledger.try_append(project_root, "wp.edited", actor=by, wp_id=wp_id, at=at, data={
-        "fields": sorted(updates), "event": event,
+        "fields": fields, "event": event,
     })
     return updated
 

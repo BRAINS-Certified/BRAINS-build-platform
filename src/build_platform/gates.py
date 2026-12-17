@@ -81,6 +81,19 @@ def _cycle_start(records: list[dict[str, Any]]) -> int:
     return start
 
 
+def _history_floor(project_root: Path, wp_id: str) -> tuple[str | None, list[dict[str, Any]]]:
+    """Time of the latest state change the ledger has no record of, and all such gaps.
+
+    A state change whose ledger record failed (a stuck ledger lock) may be a new
+    dispatch, which `_cycle_start` cannot see. Verdicts given before it are then
+    treated as stale too. This can only make gates stricter, never looser.
+    Edits do not start a cycle, so they are reported but do not move the floor.
+    """
+    gaps = [g for g in ledger.unrecorded_history(project_root) if g["wp_id"] == wp_id]
+    states = [g["at"] for g in gaps if g["kind"] == "state" and g["at"]]
+    return (max(states) if states else None), gaps
+
+
 def rework_rounds(records: list[dict[str, Any]]) -> int:
     """How many times the WP has been sent back and dispatched again."""
     dispatches = sum(1 for r in records
@@ -130,10 +143,11 @@ def gate_status(project_root: Path, wp: WorkPackage, config: Config) -> dict[str
     """Current verdict per required gate, plus what is still outstanding."""
     records = ledger.records_for_wp(project_root, wp.id)
     start = _cycle_start(records)
+    floor, gaps = _history_floor(project_root, wp.id)
     latest: dict[str, dict[str, Any]] = {}
     overrides: list[dict[str, Any]] = []
     for rec in records:
-        if rec["seq"] <= start:
+        if rec["seq"] <= start or (floor and rec["at"] <= floor):
             continue
         if rec["kind"] == "gate.verdict":
             latest[rec["data"]["gate"]] = rec
@@ -163,6 +177,7 @@ def gate_status(project_root: Path, wp: WorkPackage, config: Config) -> dict[str
         "failed": failed,
         "satisfied": not missing and not failed,
         "rework_rounds": rework_rounds(records),
+        "ledger_gaps": gaps,
         "overrides": [{"seq": o["seq"], "by": o["actor"], "at": o["at"],
                        "reason": o["data"].get("reason")} for o in overrides],
     }

@@ -27,42 +27,24 @@ fi
 # 1. The Python dependencies must be importable and at least the minimum version in
 #    pyproject.toml. Importing is not enough: an update can leave an old copy of a
 #    library in place, and an old copy can carry fixed security problems (filelock
-#    below 4.3.0 is one). Anything missing or too old is installed or upgraded with
-#    pip into the interpreter chosen with PYTHON. Set BBP_NO_PIP=1 to be told what
-#    to do instead of having pip run.
+#    below 4.3.0 is one). THIS SCRIPT RUNS PIP: anything missing or too old is
+#    installed or upgraded in the Python chosen with PYTHON (default python3), at
+#    the versions reviewed in requirements.txt (pip -c). Set BBP_NO_PIP=1 to be
+#    told what to do instead, with nothing installed.
+#    Written for bash 3.2 (macOS): no bash 4 features.
+checker="$here/scripts/check_requirements.py"
 requirement_check() {
-  "$python" - "$here/pyproject.toml" <<'PY'
-import importlib.metadata as md
-import re
-import sys
-import tomllib
-
-def parts(v):
-    m = re.match(r"\d+(?:\.\d+)*", v)
-    return tuple(int(x) for x in m.group(0).split(".")) if m else ()
-
-def pad(t, n=6):
-    return t + (0,) * (n - len(t))
-
-with open(sys.argv[1], "rb") as f:
-    deps = tomllib.load(f)["project"]["dependencies"]
-for dep in deps:
-    m = re.match(r"^([A-Za-z0-9_.\-]+)\s*>=\s*([0-9][0-9.]*)\s*$", dep.strip())
-    if not m:
-        continue
-    name, minimum = m.groups()
-    try:
-        have = md.version(name)
-    except md.PackageNotFoundError:
-        print(dep.strip())
-        continue
-    if pad(parts(have)) < pad(parts(minimum)):
-        print(dep.strip())
-PY
+  "$python" "$checker" "$here/pyproject.toml"
 }
 
-if ! stale="$(requirement_check)"; then
-  echo "Could not read the dependency minimums from $here/pyproject.toml with $python." >&2
+echo "Python used for the dependencies: $("$python" "$checker" --python 2>/dev/null || echo "$python (could not be started)")"
+rc=0
+stale="$(requirement_check)" || rc=$?
+if [[ "$rc" -eq 3 ]]; then
+  echo "Stopped: a dependency line in $here/pyproject.toml could not be read (see above)." >&2
+  exit 1
+elif [[ "$rc" -ne 0 ]]; then
+  echo "Could not check the dependency minimums in $here/pyproject.toml with $python." >&2
   echo "Python 3.11 or newer is needed (re-run with PYTHON=/path/to/python)." >&2
   exit 1
 fi
@@ -70,9 +52,21 @@ if [[ -n "$stale" ]]; then
   echo "Dependencies missing or older than pyproject.toml allows:"
   echo "$stale" | sed 's/^/  /'
   if [[ "${BBP_NO_PIP:-}" != "1" ]]; then
-    mapfile -t reqs <<<"$stale"
-    if "$python" -m pip install --upgrade "${reqs[@]}"; then
-      if [[ -n "$(requirement_check)" ]]; then
+    if [[ ! -f "$here/requirements.txt" ]]; then
+      echo "requirements.txt is missing, so the reviewed versions cannot be used. Stopping." >&2
+      exit 1
+    fi
+    reqs=()
+    while IFS= read -r line; do
+      if [[ -n "$line" ]]; then reqs+=("$line"); fi
+    done <<EOF
+$stale
+EOF
+    echo "Running pip: $python -m pip install --upgrade -c $here/requirements.txt ${reqs[*]}"
+    if "$python" -m pip install --upgrade -c "$here/requirements.txt" "${reqs[@]}"; then
+      rc=0
+      after="$(requirement_check)" || rc=$?
+      if [[ "$rc" -ne 0 || -n "$after" ]]; then
         echo "pip ran but the versions above are still not met (is PYTHON a different interpreter from pip's?)." >&2
         exit 1
       fi
@@ -82,15 +76,15 @@ if [[ -n "$stale" ]]; then
       exit 1
     fi
   else
-    echo "Install them, for example:" >&2
-    echo "  $python -m pip install --upgrade $(echo "$stale" | sed "s/.*/'&'/" | tr '\n' ' ')" >&2
+    echo "BBP_NO_PIP=1: nothing was installed. Install them, for example:" >&2
+    echo "  $python -m pip install --upgrade -c $here/requirements.txt $(echo "$stale" | sed "s/.*/'&'/" | tr '\n' ' ')" >&2
     echo "or create a virtual environment and re-run with PYTHON=/path/to/venv/bin/python." >&2
     exit 1
   fi
 fi
 if ! "$python" -c "import pydantic, ruamel.yaml, jinja2, httpx, click, rich, filelock" 2>/dev/null; then
   echo "Missing Python dependencies. Install them, for example:" >&2
-  echo "  $python -m pip install --user pydantic ruamel.yaml jinja2 httpx click rich 'filelock>=4.3.0'" >&2
+  echo "  $python -m pip install --user -c $here/requirements.txt pydantic ruamel.yaml jinja2 httpx click rich 'filelock>=4.3.0'" >&2
   echo "or create a virtual environment and re-run with PYTHON=/path/to/venv/bin/python." >&2
   exit 1
 fi

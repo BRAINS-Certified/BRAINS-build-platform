@@ -154,7 +154,9 @@ def test_try_append_gives_up_and_warns(proj, capsys):
     assert result is None
     assert elapsed < WAIT + 10
     err = capsys.readouterr().err
-    assert "ledger append failed (test.event)" in err
+    assert "The change was saved, but its ledger record (test.event) was NOT written" in err
+    assert "Do not run the command again" in err
+    assert "nothing was written" not in err
     assert str(ledger_lock(proj)) in err
     assert snapshot(proj) == before
     assert ledger.verify(proj)["ok"]
@@ -167,9 +169,13 @@ def test_a_stuck_ledger_lock_does_not_stop_a_state_change(proj, capsys):
     with Held(ledger_lock(proj)):
         state.update_wp_state(proj, wid, WPState.DISPATCHED, by="t", event="e")
     assert state.load_wp_state(proj)[wid].state == WPState.DISPATCHED
-    assert "ledger append failed (wp.state)" in capsys.readouterr().err
+    assert "ledger record (wp.state) was NOT written" in capsys.readouterr().err
     report = ledger.verify(proj)
-    assert report["ok"] and report["records"] == records_before
+    assert report["records"] == records_before  # the ledger itself was not touched
+    # ...and verify says plainly that the change has no record.
+    assert not report["ok"]
+    assert [(u["wp_id"], u["kind"]) for u in report["unrecorded"]] == [(wid, "state")]
+    assert {p["type"] for p in report["problems"]} == {"unrecorded"}
 
 
 def test_a_stuck_state_lock_blocks_state_writes_only_for_the_timeout(proj):

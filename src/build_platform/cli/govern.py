@@ -32,7 +32,13 @@ def verify_cmd(root, as_json):
     else:
         click.echo(f"Ledger has {len(result['problems'])} problem(s):", err=True)
         for p in result["problems"]:
-            click.echo(f"  record {p['seq']}: {p['type']}: {p['detail']}", err=True)
+            where = f"record {p['seq']}" if p["seq"] is not None else "ledger"
+            click.echo(f"  {where}: {p['type']}: {p['detail']}", err=True)
+        if result.get("unrecorded"):
+            click.echo(f"{len(result['unrecorded'])} change(s) to work packages have no ledger "
+                       "record (a ledger write failed, for example on a stuck lock). Verdicts "
+                       "given before such a state change are not counted by `gate status` or "
+                       "`complete`.", err=True)
     sys.exit(0 if result["ok"] else 1)
 
 
@@ -50,6 +56,9 @@ def status_cmd(root, as_json):
              f"({result['ledger']['records']} records)"]
     for c in result["controls"]:
         lines.append(f"  {c['status']:8} {c['id']} {c['title']}: {c['detail']}")
+    for item in result["ledger"].get("unrecorded", []):
+        lines.append(f"  NO LEDGER RECORD: {item['wp_id']} at {item['at']} by {item['by']}: "
+                     f"{item['event'][:80]}")
     if result["overrides"]:
         lines.append(f"Overrides: {len(result['overrides'])}")
     emit(result, as_json, "\n".join(lines))

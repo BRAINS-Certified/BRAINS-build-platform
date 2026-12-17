@@ -24,7 +24,7 @@ from build_platform.schemas import Autonomy, WPTier
 from build_platform.state import (
     load_work_packages,
     load_wp_state,
-    update_work_package_fields,
+    edit_work_package,
 )
 
 
@@ -89,104 +89,112 @@ def edit_cmd(root, wp_id, title, workstream, deliverable_id, tier,
     wps_state = load_wp_state(root_path)
     if wp_id not in wps_state:
         _err(f"WP {wp_id} not found", as_json, 1)
-    wp = wps_state[wp_id]
 
-    updates: dict = {}
+    # Everything that builds the new values from the package runs inside
+    # `plan`, which `edit_work_package` calls with the work-package lock held.
+    # Building them here from a copy read earlier loses the text of a parallel
+    # edit (two --append-spec runs, or two --add-file runs, both "succeed").
     diffs: list[str] = []  # human-readable changes for the history event
 
-    if title is not None and title != wp.title:
-        updates["title"] = title
-        diffs.append(f"title: {wp.title!r} -> {title!r}")
-    if workstream is not None and workstream != wp.workstream:
-        updates["workstream"] = workstream
-        diffs.append(f"workstream: {wp.workstream!r} -> {workstream!r}")
-    if deliverable_id is not None and deliverable_id != wp.deliverable_id:
-        updates["deliverable_id"] = deliverable_id
-        diffs.append(f"deliverable_id: {wp.deliverable_id!r} -> {deliverable_id!r}")
-    if tier is not None:
-        new_tier = WPTier(int(tier))
-        if new_tier != wp.tier:
-            updates["tier"] = new_tier
-            diffs.append(f"tier: {wp.tier.value} -> {new_tier.value}")
-    if executor_persona is not None and executor_persona != wp.executor_persona:
-        updates["executor_persona"] = executor_persona
-        diffs.append(f"executor_persona: {wp.executor_persona!r} -> {executor_persona!r}")
-    if spec is not None and spec != wp.spec:
-        updates["spec"] = spec
-        diffs.append("spec: replaced")
-    if append_spec:
-        if spec is not None:
-            _err("Use --spec or --append-spec, not both.", as_json, 2)
-        updates["spec"] = wp.spec.rstrip() + "\n\n" + append_spec.strip()
-        diffs.append(f"spec: appended {len(append_spec.strip())} characters")
-    if phase is not None and phase != wp.phase:
-        from build_platform import lifecycle  # noqa: PLC0415
-        if phase not in lifecycle.PHASES:
-            _err(f"Unknown phase '{phase}'. Phases: {', '.join(lifecycle.PHASES)}.", as_json, 2)
-        updates["phase"] = phase
-        diffs.append(f"phase: {wp.phase} -> {phase}")
-    if risk is not None and risk != wp.risk:
-        updates["risk"] = risk
-        diffs.append(f"risk: {wp.risk} -> {risk}")
-    if add_sensitive or remove_sensitive:
-        from build_platform import gates as _gates  # noqa: PLC0415
-        bad = [t for t in add_sensitive if t not in _gates.SENSITIVE_GATES]
-        if bad:
-            _err(f"Unknown sensitive tag(s) {bad}. Tags: {sorted(_gates.SENSITIVE_GATES)}.",
+    def plan(wp):
+        diffs.clear()
+        updates: dict = {}
+
+        if title is not None and title != wp.title:
+            updates["title"] = title
+            diffs.append(f"title: {wp.title!r} -> {title!r}")
+        if workstream is not None and workstream != wp.workstream:
+            updates["workstream"] = workstream
+            diffs.append(f"workstream: {wp.workstream!r} -> {workstream!r}")
+        if deliverable_id is not None and deliverable_id != wp.deliverable_id:
+            updates["deliverable_id"] = deliverable_id
+            diffs.append(f"deliverable_id: {wp.deliverable_id!r} -> {deliverable_id!r}")
+        if tier is not None:
+            new_tier = WPTier(int(tier))
+            if new_tier != wp.tier:
+                updates["tier"] = new_tier
+                diffs.append(f"tier: {wp.tier.value} -> {new_tier.value}")
+        if executor_persona is not None and executor_persona != wp.executor_persona:
+            updates["executor_persona"] = executor_persona
+            diffs.append(f"executor_persona: {wp.executor_persona!r} -> {executor_persona!r}")
+        if spec is not None and spec != wp.spec:
+            updates["spec"] = spec
+            diffs.append("spec: replaced")
+        if append_spec:
+            if spec is not None:
+                _err("Use --spec or --append-spec, not both.", as_json, 2)
+            updates["spec"] = wp.spec.rstrip() + "\n\n" + append_spec.strip()
+            diffs.append(f"spec: appended {len(append_spec.strip())} characters")
+        if phase is not None and phase != wp.phase:
+            from build_platform import lifecycle  # noqa: PLC0415
+            if phase not in lifecycle.PHASES:
+                _err(f"Unknown phase '{phase}'. Phases: {', '.join(lifecycle.PHASES)}.", as_json, 2)
+            updates["phase"] = phase
+            diffs.append(f"phase: {wp.phase} -> {phase}")
+        if risk is not None and risk != wp.risk:
+            updates["risk"] = risk
+            diffs.append(f"risk: {wp.risk} -> {risk}")
+        if add_sensitive or remove_sensitive:
+            from build_platform import gates as _gates  # noqa: PLC0415
+            bad = [t for t in add_sensitive if t not in _gates.SENSITIVE_GATES]
+            if bad:
+                _err(f"Unknown sensitive tag(s) {bad}. Tags: {sorted(_gates.SENSITIVE_GATES)}.",
+                     as_json, 2)
+            new_tags = _set_list(wp.sensitive, add_sensitive, remove_sensitive)
+            if new_tags != wp.sensitive:
+                updates["sensitive"] = new_tags
+                diffs.append(f"sensitive: {wp.sensitive} -> {new_tags}")
+        if approve_before_start is not None and approve_before_start != wp.approve_before_start:
+            updates["approve_before_start"] = approve_before_start
+            diffs.append(f"approve_before_start: {approve_before_start}")
+
+        if add_files or remove_files:
+            new_files = _set_list(wp.spec_files, add_files, remove_files)
+            if new_files != wp.spec_files:
+                updates["spec_files"] = new_files
+                diffs.append(f"spec_files: {wp.spec_files} -> {new_files}")
+        if add_acceptance or remove_acceptance:
+            new_accept = _set_list(wp.acceptance, add_acceptance, remove_acceptance)
+            if new_accept != wp.acceptance:
+                updates["acceptance"] = new_accept
+                diffs.append(f"acceptance: {wp.acceptance} -> {new_accept}")
+        if add_deps or remove_deps:
+            # Validate add_deps against existing WPs (Finding #1 logic, applied to edit).
+            existing_ids = {w.id for w in load_work_packages(root_path)}
+            orphans = [d for d in add_deps if d not in existing_ids and d != wp_id]
+            if orphans:
+                _err(f"Unknown WP IDs in --add-dep: {orphans}", as_json, 2)
+            new_deps = _set_list(wp.depends_on, add_deps, remove_deps)
+            if new_deps != wp.depends_on:
+                updates["depends_on"] = new_deps
+                diffs.append(f"depends_on: {wp.depends_on} -> {new_deps}")
+        if add_consult_personas or remove_consult_personas:
+            new_consult = _set_list(wp.consult, add_consult_personas, remove_consult_personas)
+            if new_consult != wp.consult:
+                updates["consult"] = new_consult
+                diffs.append(f"consult: {wp.consult} -> {new_consult}")
+
+        if autonomy is not None:
+            new_autonomy = Autonomy(autonomy)
+            if new_autonomy != wp.autonomy:
+                updates["autonomy"] = new_autonomy
+                diffs.append(f"autonomy: {wp.autonomy.value} -> {new_autonomy.value}")
+
+        # Validate tier-1 constraint AFTER all updates merged into current view.
+        final_tier = updates.get("tier", wp.tier)
+        final_files = updates.get("spec_files", wp.spec_files)
+        if final_tier == WPTier.ONE and len(final_files) > 3:
+            _err(f"Tier-1 WP must touch <= 3 files; final count would be {len(final_files)}",
                  as_json, 2)
-        new_tags = _set_list(wp.sensitive, add_sensitive, remove_sensitive)
-        if new_tags != wp.sensitive:
-            updates["sensitive"] = new_tags
-            diffs.append(f"sensitive: {wp.sensitive} -> {new_tags}")
-    if approve_before_start is not None and approve_before_start != wp.approve_before_start:
-        updates["approve_before_start"] = approve_before_start
-        diffs.append(f"approve_before_start: {approve_before_start}")
 
-    if add_files or remove_files:
-        new_files = _set_list(wp.spec_files, add_files, remove_files)
-        if new_files != wp.spec_files:
-            updates["spec_files"] = new_files
-            diffs.append(f"spec_files: {wp.spec_files} -> {new_files}")
-    if add_acceptance or remove_acceptance:
-        new_accept = _set_list(wp.acceptance, add_acceptance, remove_acceptance)
-        if new_accept != wp.acceptance:
-            updates["acceptance"] = new_accept
-            diffs.append(f"acceptance: {wp.acceptance} -> {new_accept}")
-    if add_deps or remove_deps:
-        # Validate add_deps against existing WPs (Finding #1 logic, applied to edit).
-        existing_ids = {w.id for w in load_work_packages(root_path)}
-        orphans = [d for d in add_deps if d not in existing_ids and d != wp_id]
-        if orphans:
-            _err(f"Unknown WP IDs in --add-dep: {orphans}", as_json, 2)
-        new_deps = _set_list(wp.depends_on, add_deps, remove_deps)
-        if new_deps != wp.depends_on:
-            updates["depends_on"] = new_deps
-            diffs.append(f"depends_on: {wp.depends_on} -> {new_deps}")
-    if add_consult_personas or remove_consult_personas:
-        new_consult = _set_list(wp.consult, add_consult_personas, remove_consult_personas)
-        if new_consult != wp.consult:
-            updates["consult"] = new_consult
-            diffs.append(f"consult: {wp.consult} -> {new_consult}")
-
-    if autonomy is not None:
-        new_autonomy = Autonomy(autonomy)
-        if new_autonomy != wp.autonomy:
-            updates["autonomy"] = new_autonomy
-            diffs.append(f"autonomy: {wp.autonomy.value} -> {new_autonomy.value}")
-
-    # Validate tier-1 constraint AFTER all updates merged into current view.
-    final_tier = updates.get("tier", wp.tier)
-    final_files = updates.get("spec_files", wp.spec_files)
-    if final_tier == WPTier.ONE and len(final_files) > 3:
-        _err(f"Tier-1 WP must touch <= 3 files; final count would be {len(final_files)}",
-             as_json, 2)
-
-    if not updates:
-        _err(f"No editable changes provided for {wp_id}.", as_json, 1)
+        if not updates:
+            _err(f"No editable changes provided for {wp_id}.", as_json, 1)
+        event = "edit: " + "; ".join(diffs) + (f" (reason: {reason})" if reason else "")
+        return updates, event
 
     start = time.monotonic()
-    event = "edit: " + "; ".join(diffs) + (f" (reason: {reason})" if reason else "")
-    updated = update_work_package_fields(root_path, wp_id, updates, by=by, event=event)
+    updated = edit_work_package(root_path, wp_id, plan, by=by)
+    event = updated.history[-1].event
 
     # Audit entry so the edit is reconstructable from audit/ alone (Finding #10).
     write_audit(root_path, AuditEntry(

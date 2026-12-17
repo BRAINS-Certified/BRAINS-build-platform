@@ -135,20 +135,68 @@ def try_append(project_root: Path, kind: str, **kwargs: Any) -> dict[str, Any] |
     """``append`` for call sites where the ledger must never block the work.
 
     State writes call this: a full disk or a locked file should not lose a
-    work-package update. The failure is reported on stderr and shows up later
-    as a gap that ``verify`` cannot see but the missing record makes obvious.
+    work-package update. The failure is reported on stderr, and ``verify``
+    reports the work-package history event that has no ledger record.
     """
     try:
         return append(project_root, kind, **kwargs)
     except Exception as exc:  # noqa: BLE001
         import sys
 
-        print(f"[build-platform] ledger append failed ({kind}): {exc}", file=sys.stderr)
+        reason = str(exc)
+        if isinstance(exc, filelock.Timeout):
+            reason = (f"the ledger lock {exc.lock_file} stayed held for the whole wait "
+                      f"(a stuck bbp command is probably holding it)")
+        print(f"[build-platform] The change was saved, but its ledger record ({kind}) was NOT "
+              f"written: {reason}. Do not run the command again: the change itself is already "
+              f"saved, and running it again would repeat it. Free the lock, then run "
+              f"`bbp govern verify` to see what has no ledger record.", file=sys.stderr)
         return None
 
 
 def head(project_root: Path) -> dict[str, Any] | None:
     return _tail(ledger_path(project_root))
+
+
+def unrecorded_history(project_root: Path) -> list[dict[str, Any]]:
+    """Work-package history events that have no ledger record.
+
+    Every state change and edit appends one history event to the package and
+    one record (``wp.state`` or ``wp.edited``) to the ledger, with the same
+    time, actor and event text. An event with no matching record means the
+    ledger write failed (for example a stuck lock) after the package was saved.
+    Each item has ``wp_id``, ``at``, ``by``, ``event`` and ``kind``
+    (``"edit"`` for edits, ``"state"`` for everything else).
+
+    The package file is read first, then the ledger, because the ledger record
+    is written after the package: a command running at this moment can only
+    make this report shorter, never invent a gap.
+    """
+    wp_path = state_dir(project_root) / "work-packages.jsonl"
+    if not wp_path.exists():
+        return []
+    packages: list[dict[str, Any]] = []
+    for line in wp_path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            packages.append(json.loads(line))
+    recorded: dict[tuple[Any, Any, Any, Any], int] = {}
+    for rec in iter_records(project_root):
+        if rec.get("kind") in ("wp.state", "wp.edited"):
+            key = (rec.get("wp_id"), rec.get("at"), rec.get("actor"),
+                   (rec.get("data") or {}).get("event"))
+            recorded[key] = recorded.get(key, 0) + 1
+    missing: list[dict[str, Any]] = []
+    for wp in packages:
+        for ev in wp.get("history") or []:
+            key = (wp.get("id"), ev.get("at"), ev.get("by"), ev.get("event"))
+            if recorded.get(key, 0) > 0:
+                recorded[key] -= 1
+                continue
+            text = ev.get("event") or ""
+            missing.append({"wp_id": wp.get("id"), "at": ev.get("at"), "by": ev.get("by"),
+                            "event": text,
+                            "kind": "edit" if text.startswith("edit:") else "state"})
+    return missing
 
 
 def verify(project_root: Path) -> dict[str, Any]:
@@ -205,8 +253,15 @@ def verify(project_root: Path) -> dict[str, Any]:
             problems.append({"seq": seq, "type": "file-changed",
                              "detail": f"{rel} was changed after it was recorded"})
 
+    unrecorded = unrecorded_history(project_root)
+    for item in unrecorded:
+        problems.append({"seq": None, "type": "unrecorded", "detail": (
+            f"{item['wp_id']} history event at {item['at']} by {item['by']} "
+            f"({item['event'][:80]!r}) has no ledger record")})
+
     return {"ok": not problems, "records": count, "head": last_hash,
-            "files_checked": len(file_hashes), "problems": problems}
+            "files_checked": len(file_hashes), "problems": problems,
+            "unrecorded": unrecorded}
 
 
 def records_for_wp(project_root: Path, wp_id: str) -> list[dict[str, Any]]:
