@@ -20,6 +20,8 @@ from build_platform import ledger, state, support
 
 PROCESSES = 6
 PER_PROCESS = 8
+LEDGER_PROCESSES = 8
+LEDGER_PER_PROCESS = 40
 
 
 def _run(code: str, *args: str) -> subprocess.Popen:
@@ -40,6 +42,9 @@ import sys
 from pathlib import Path
 from build_platform import ledger
 root = Path(sys.argv[1]); n = int(sys.argv[2]); who = sys.argv[3]
+if len(sys.argv) > 4:        # start barrier: say READY, then wait for GO on stdin
+    print("READY", flush=True)
+    sys.stdin.readline()
 for i in range(n):
     ledger.append(root, "test.event", actor=who, data={"i": i})
 """
@@ -88,13 +93,26 @@ def root(tmp_path: Path) -> Path:
 
 
 def test_parallel_ledger_writers_keep_one_unbroken_chain(root: Path):
-    procs = [_run(LEDGER_WRITER, str(root), str(PER_PROCESS), f"w{i}") for i in range(PROCESSES)]
+    """All writers are started, then released together, so they really overlap."""
+    procs = [_run(LEDGER_WRITER, str(root), str(LEDGER_PER_PROCESS), f"w{i}", "barrier")
+             for i in range(LEDGER_PROCESSES)]
+    try:
+        for p in procs:
+            assert p.stdout.readline().strip() == "READY"
+        for p in procs:
+            p.stdin.write("GO\n")
+            p.stdin.flush()
+    except BaseException:
+        for p in procs:
+            p.kill()
+        raise
     _finish(procs)
+    total = LEDGER_PROCESSES * LEDGER_PER_PROCESS
     lines = [json.loads(x) for x in ledger.ledger_path(root).read_text().splitlines() if x]
-    assert [r["seq"] for r in lines] == list(range(1, PROCESSES * PER_PROCESS + 1))
+    assert [r["seq"] for r in lines] == list(range(1, total + 1))
     result = ledger.verify(root)
     assert result["ok"], result["problems"]
-    assert result["records"] == PROCESSES * PER_PROCESS
+    assert result["records"] == total
 
 
 def test_parallel_work_package_writers_never_share_an_id(root: Path):
@@ -177,14 +195,24 @@ def test_crash_while_holding_frees_the_lock(root: Path, name: str, how: str):
 
 
 
+@pytest.mark.skipif(not hasattr(signal, "SIGKILL"), reason="needs SIGKILL")
 def test_ledger_stays_valid_after_a_writer_is_killed_mid_stream(root: Path):
     ledger.append(root, "test.event", actor="before")
     victim = _run(LEDGER_WRITER, str(root), "100000", "victim")
-    time.sleep(0.5)
-    os.kill(victim.pid, signal.SIGKILL)
-    victim.communicate()
+    try:
+        # Wait until the victim has really written, instead of a fixed sleep.
+        deadline = time.monotonic() + 60
+        while '"actor":"victim"' not in ledger.ledger_path(root).read_text():
+            assert victim.poll() is None, "victim exited before writing"
+            assert time.monotonic() < deadline, "victim never wrote a record"
+            time.sleep(0.01)
+        os.kill(victim.pid, signal.SIGKILL)
+    finally:
+        if victim.poll() is None:
+            victim.kill()
+        victim.communicate()
     ledger.append(root, "test.event", actor="after", data={"mark": "after"})
     result = ledger.verify(root)
     assert result["ok"], result["problems"]
     assert ledger.head(root)["actor"] == "after"
-    assert result["records"] >= 2
+    assert result["records"] >= 3
