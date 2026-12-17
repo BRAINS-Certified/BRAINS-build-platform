@@ -8,6 +8,7 @@ import filelock
 from ruamel.yaml import YAML
 
 from build_platform import ledger
+from build_platform.locking import file_lock
 from build_platform.paths import state_dir
 from build_platform.schemas import (
     Config,
@@ -28,7 +29,7 @@ class StateNotInitializedError(RuntimeError):
 
 
 def _wp_lock(project_root: Path) -> filelock.FileLock:
-    return filelock.FileLock(str(state_dir(project_root) / "work-packages.jsonl.lock"))
+    return file_lock(state_dir(project_root) / "work-packages.jsonl.lock")
 
 
 def _atomic_write(path: Path, text: str) -> None:
@@ -141,14 +142,14 @@ def append_work_package_with_new_id(
     """Allocate a new sequential WP id and append atomically.
 
     Accepts every WorkPackage field *except* ``id``; the id is assigned inside
-    a ``filelock.FileLock`` on ``work-packages.jsonl.lock`` so that parallel
+    a lock (``locking.file_lock``, 60 second timeout) on ``work-packages.jsonl.lock`` so that parallel
     CLI invocations never collide.
 
     Returns the fully-constructed :class:`WorkPackage` (including its new id).
     """
     jsonl_path = state_dir(project_root) / "work-packages.jsonl"
     lock_path = jsonl_path.with_suffix(".jsonl.lock")
-    with filelock.FileLock(str(lock_path)):
+    with file_lock(lock_path):
         wp_id = next_wp_id(project_root)
         wp = WorkPackage(id=wp_id, **wp_partial)
         line = json.dumps(wp.model_dump(mode="json"), separators=(",", ":"))

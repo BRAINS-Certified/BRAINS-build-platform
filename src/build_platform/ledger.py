@@ -22,6 +22,7 @@ from typing import Any, Iterator
 
 import filelock
 
+from build_platform.locking import file_lock
 from build_platform.paths import state_dir
 
 LEDGER_NAME = "ledger.jsonl"
@@ -33,7 +34,7 @@ def ledger_path(project_root: Path) -> Path:
 
 
 def _lock(project_root: Path) -> filelock.FileLock:
-    return filelock.FileLock(str(ledger_path(project_root)) + ".lock")
+    return file_lock(str(ledger_path(project_root)) + ".lock")
 
 
 def _canonical(record: dict[str, Any]) -> bytes:
