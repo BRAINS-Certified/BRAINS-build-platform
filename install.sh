@@ -24,11 +24,73 @@ if [[ "${1:-}" == "--check" ]]; then
   exit 0
 fi
 
-# 1. The Python package must be importable. An editable install or a venv both work;
-#    failing that, the launcher points PYTHONPATH at this checkout.
-if ! "$python" -c "import pydantic, ruamel.yaml, jinja2, httpx, click, filelock" 2>/dev/null; then
+# 1. The Python dependencies must be importable and at least the minimum version in
+#    pyproject.toml. Importing is not enough: an update can leave an old copy of a
+#    library in place, and an old copy can carry fixed security problems (filelock
+#    below 4.3.0 is one). Anything missing or too old is installed or upgraded with
+#    pip into the interpreter chosen with PYTHON. Set BBP_NO_PIP=1 to be told what
+#    to do instead of having pip run.
+requirement_check() {
+  "$python" - "$here/pyproject.toml" <<'PY'
+import importlib.metadata as md
+import re
+import sys
+import tomllib
+
+def parts(v):
+    m = re.match(r"\d+(?:\.\d+)*", v)
+    return tuple(int(x) for x in m.group(0).split(".")) if m else ()
+
+def pad(t, n=6):
+    return t + (0,) * (n - len(t))
+
+with open(sys.argv[1], "rb") as f:
+    deps = tomllib.load(f)["project"]["dependencies"]
+for dep in deps:
+    m = re.match(r"^([A-Za-z0-9_.\-]+)\s*>=\s*([0-9][0-9.]*)\s*$", dep.strip())
+    if not m:
+        continue
+    name, minimum = m.groups()
+    try:
+        have = md.version(name)
+    except md.PackageNotFoundError:
+        print(dep.strip())
+        continue
+    if pad(parts(have)) < pad(parts(minimum)):
+        print(dep.strip())
+PY
+}
+
+if ! stale="$(requirement_check)"; then
+  echo "Could not read the dependency minimums from $here/pyproject.toml with $python." >&2
+  echo "Python 3.11 or newer is needed (re-run with PYTHON=/path/to/python)." >&2
+  exit 1
+fi
+if [[ -n "$stale" ]]; then
+  echo "Dependencies missing or older than pyproject.toml allows:"
+  echo "$stale" | sed 's/^/  /'
+  if [[ "${BBP_NO_PIP:-}" != "1" ]]; then
+    mapfile -t reqs <<<"$stale"
+    if "$python" -m pip install --upgrade "${reqs[@]}"; then
+      if [[ -n "$(requirement_check)" ]]; then
+        echo "pip ran but the versions above are still not met (is PYTHON a different interpreter from pip's?)." >&2
+        exit 1
+      fi
+    else
+      echo "pip could not install them." >&2
+      echo "Install them yourself, or create a virtual environment and re-run with PYTHON=/path/to/venv/bin/python." >&2
+      exit 1
+    fi
+  else
+    echo "Install them, for example:" >&2
+    echo "  $python -m pip install --upgrade $(echo "$stale" | sed "s/.*/'&'/" | tr '\n' ' ')" >&2
+    echo "or create a virtual environment and re-run with PYTHON=/path/to/venv/bin/python." >&2
+    exit 1
+  fi
+fi
+if ! "$python" -c "import pydantic, ruamel.yaml, jinja2, httpx, click, rich, filelock" 2>/dev/null; then
   echo "Missing Python dependencies. Install them, for example:" >&2
-  echo "  $python -m pip install --user pydantic ruamel.yaml jinja2 httpx click rich filelock" >&2
+  echo "  $python -m pip install --user pydantic ruamel.yaml jinja2 httpx click rich 'filelock>=4.3.0'" >&2
   echo "or create a virtual environment and re-run with PYTHON=/path/to/venv/bin/python." >&2
   exit 1
 fi
