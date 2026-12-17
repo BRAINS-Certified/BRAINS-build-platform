@@ -50,7 +50,7 @@ def _create_unique(directory: Path, stem: str, suffix: str) -> tuple[Path, int]:
         name = f"{stem}{suffix}" if n == 1 else f"{stem}-{n}{suffix}"
         candidate = directory / name
         try:
-            fd = os.open(str(candidate), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            fd = os.open(str(candidate), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             return candidate, fd
         except FileExistsError:
             n += 1

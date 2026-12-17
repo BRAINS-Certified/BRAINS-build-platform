@@ -79,9 +79,9 @@ if sys.argv[2] == "wait":
 """
 
 LOCK_FACTORIES = {
-    "ledger": lambda root: ledger._lock(root),
-    "state": lambda root: state._wp_lock(root),
-    "support": lambda root: support._lock(root),
+    "ledger": ledger._lock,
+    "state": state._wp_lock,
+    "support": support._lock,
 }
 
 

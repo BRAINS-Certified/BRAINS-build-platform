@@ -229,7 +229,7 @@ def test_a_normal_project_has_no_gaps(tmp_path):
 
 
 def test_two_identical_events_need_two_records(tmp_path):
-    runner, wp = _approved_then_sent_back(tmp_path)
+    _, wp = _approved_then_sent_back(tmp_path)
     path = tmp_path / ".brains-build" / "work-packages.jsonl"
     rec = json.loads(path.read_text().splitlines()[0])
     rec["history"].append(rec["history"][-1])  # the same event twice, one record
