@@ -29,11 +29,51 @@ def verify_cmd(root, as_json):
     elif result["ok"]:
         click.echo(f"Ledger intact: {result['records']} records, "
                    f"{result['files_checked']} recorded files unchanged.")
+        acked = [u for u in result.get("unrecorded", []) if u.get("acknowledged")]
+        if acked:
+            click.echo(f"{len(acked)} acknowledged gap(s) (a person recorded a reason; no "
+                       "verdict was restored):")
+            for item in acked:
+                click.echo(f"  {item['wp_id']} at {item['at']}: {item['event'][:80]!r}")
     else:
         click.echo(f"Ledger has {len(result['problems'])} problem(s):", err=True)
         for p in result["problems"]:
-            click.echo(f"  record {p['seq']}: {p['type']}: {p['detail']}", err=True)
+            where = f"record {p['seq']}" if p["seq"] is not None else "ledger"
+            click.echo(f"  {where}: {p['type']}: {p['detail']}", err=True)
+        unacked = [u for u in result.get("unrecorded", []) if not u.get("acknowledged")]
+        if unacked:
+            click.echo(f"{len(unacked)} change(s) to work packages have no ledger "
+                       "record (a ledger write failed, for example on a stuck lock). Verdicts "
+                       "given before such a state change are not counted by `gate status` or "
+                       "`complete`. Acknowledge a gap you understand with "
+                       "`bbp govern acknowledge-gap`.", err=True)
     sys.exit(0 if result["ok"] else 1)
+
+
+@govern_group.command("acknowledge-gap")
+@click.option("--root", type=click.Path(file_okay=False), default=None)
+@click.option("--wp", "wp_id", required=True, help="WP id the gap belongs to.")
+@click.option("--at", required=True, help="The gap's `at` timestamp, exactly as `govern verify` shows it.")
+@click.option("--event", required=True, help="The gap's event text, exactly as `govern verify` shows it.")
+@click.option("--by", required=True, help="The person acknowledging it: user:<name>.")
+@click.option("--reason", required=True, help="Why this gap is accepted. Recorded, never hidden.")
+@click.option("--json", "as_json", is_flag=True)
+def acknowledge_gap_cmd(root, wp_id, at, event, by, reason, as_json):
+    """Record that a named person has seen and accepted one specific ledger gap.
+
+    This never removes or rewrites anything and never restores a dropped
+    verdict — the gap still shows up everywhere it did before, just marked as
+    acknowledged. Gate status is unaffected: an acknowledged gap still moves
+    the floor exactly as before.
+    """
+    root_path = resolve_root(root)
+    try:
+        rec = ledger.acknowledge_gap(root_path, wp_id=wp_id, at=at, event=event, by=by, reason=reason)
+    except ValueError as exc:
+        fail(str(exc), as_json, 2)
+    emit({"ok": True, "ledger_seq": rec["seq"]}, as_json,
+         f"Acknowledged (ledger #{rec['seq']}): {wp_id} at {at}. Still listed by `govern verify` "
+         "and `govern status` as an acknowledged gap; no verdict is restored.")
 
 
 @govern_group.command("status")
@@ -50,6 +90,10 @@ def status_cmd(root, as_json):
              f"({result['ledger']['records']} records)"]
     for c in result["controls"]:
         lines.append(f"  {c['status']:8} {c['id']} {c['title']}: {c['detail']}")
+    for item in result["ledger"].get("unrecorded", []):
+        tag = "ACKNOWLEDGED GAP" if item.get("acknowledged") else "NO LEDGER RECORD"
+        lines.append(f"  {tag}: {item['wp_id']} at {item['at']} by {item['by']}: "
+                     f"{item['event'][:80]}")
     if result["overrides"]:
         lines.append(f"Overrides: {len(result['overrides'])}")
     emit(result, as_json, "\n".join(lines))

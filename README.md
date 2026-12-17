@@ -243,6 +243,10 @@ Windows (PowerShell): the same steps, with `.\install.ps1`.
 
 The installer copies 18 skills to `~/.claude/skills/` and 23 agents to `~/.claude/agents/build/`, and adds the `bbp` command. It moves any earlier install to `~/.claude/backups/` first.
 
+**The installer runs pip.** Before it copies anything it checks each dependency in `pyproject.toml` against the version installed in the Python it will use. It prints which Python that is, and what is missing or older than the minimum (an old copy of `filelock` is the usual case). It then runs `python -m pip install --upgrade -c requirements.txt <those packages>` in that Python, so the versions reviewed in `requirements.txt` are the ones you get. Use a virtual environment, or set `PYTHON=/path/to/python`, if you do not want your system Python changed.
+
+Set `BBP_NO_PIP=1` to stop pip from running. The installer then prints the command, installs nothing and exits with an error if anything is missing or too old. It also stops, installing nothing, if a dependency line in `pyproject.toml` is not a plain `name>=version`. `install.sh` works with bash 3.2 (the macOS default). `install.ps1` does the same checks and honours the same variables, and a CI job tests it on Windows.
+
 **Local model (optional).** Mechanical work can run on a local model instead of the Mechanic agent. Start a project with `bbp init --tier1-engine local` and point the `ollama` block in `.brains-build/config.yml` at any Ollama-compatible server.
 
 ---

@@ -183,6 +183,31 @@ def test_rework_makes_old_verdicts_stale(tmp_path):
     assert status["missing"] == ["code-review", "qa"]
 
 
+def test_a_send_back_alone_starts_a_new_round_even_with_no_redispatch(tmp_path):
+    """WP-0081 rework 2, R5: a move back to `defined` (or `blocked`) starts a
+    new round on its own, even if the WP is never formally re-dispatched
+    before review resumes (security #1848, finding 3)."""
+    runner = _init(tmp_path)
+    wp = _package(runner, tmp_path)
+    _to_review(runner, tmp_path, wp)
+    _verdict(runner, tmp_path, wp, "code-review", "build-code-review-sme")
+    _verdict(runner, tmp_path, wp, "qa", "build-qa-sme")
+    status = gates.gate_status(tmp_path, load_wp_state(tmp_path)[wp], load_config(tmp_path))
+    assert status["satisfied"]
+
+    r = runner.invoke(transition_cmd, ["--root", str(tmp_path), "--wp", wp, "--to", "defined",
+                                       "--by", "user:m", "--reason", "rework"])
+    assert r.exit_code == 0, r.output
+    # Straight back to in_review, with no `dispatch` in between.
+    r = runner.invoke(transition_cmd, ["--root", str(tmp_path), "--wp", wp, "--to", "in_review",
+                                       "--by", "build-backend-sme", "--reason", "resubmitted"])
+    assert r.exit_code == 0, r.output
+
+    status = gates.gate_status(tmp_path, load_wp_state(tmp_path)[wp], load_config(tmp_path))
+    assert status["missing"] == ["code-review", "qa"]
+    assert not status["satisfied"]
+
+
 def test_override_needs_person_and_reason_and_is_recorded(tmp_path):
     runner = _init(tmp_path)
     wp = _package(runner, tmp_path)

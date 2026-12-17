@@ -36,6 +36,18 @@ class WPHistoryEvent(BaseModel):
     at: str  # ISO-8601
     by: str  # persona id or user:<name>
     event: str
+    # The state this event moved the WP to (state changes only; None for
+    # edits and for history written by versions before WP-0081 rework 2).
+    # Lets gate_status tell a round-starting state change (dispatched, a
+    # send-back to defined, or blocked) from one that is not (done, or an
+    # in-review change), even when the matching ledger record is missing.
+    to: str | None = None
+    # The ledger's own head seq at the moment this event was written, taken
+    # inside the same lock as `at` (state.py). Verdicts are ranked against
+    # this, not against `at`, so a stepped-back clock or a same-second verdict
+    # cannot revive a stale approval: seq only ever moves forward. None for
+    # edits and for history written before WP-0081 rework 2.
+    seq_hint: int | None = None
 
 
 class WorkPackage(BaseModel):

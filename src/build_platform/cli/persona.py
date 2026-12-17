@@ -127,7 +127,15 @@ def register_cmd(root, persona_id, tier, description, mission, when_invoked,
         mission=mission, when_invoked=when_invoked,
         steps=final_steps, rules=final_rules,
     )
-    out.write_text(rendered, encoding="utf-8")
+    try:
+        # Without --force the file must not exist when it is created ("x"), so two
+        # parallel registrations of one id cannot both succeed and one silently
+        # replace the other.
+        with out.open("w" if force else "x", encoding="utf-8") as fh:
+            fh.write(rendered)
+    except FileExistsError:
+        _emit({"error": f"Persona {persona_id} already exists at {out}. Use --force to overwrite."},
+              as_json=as_json, exit_code=3)
 
     _emit({
         "ok": True, "id": persona_id, "tier": tier, "path": str(out),

@@ -75,6 +75,10 @@ def status_cmd(root, wp_id, as_json):
         lines.append(f"  sent back {status['rework_rounds']} time(s)"
                      + (" — consider re-scoping or asking a person to decide"
                         if status["rework_rounds"] >= gates.REWORK_WARN_AT else ""))
+    if status["ledger_gaps"]:
+        lines.append(f"  WARNING: {len(status['ledger_gaps'])} change(s) to {wp_id} have no ledger "
+                     "record (a ledger write failed). Verdicts given before the latest "
+                     "unrecorded state change are not counted. Run `bbp govern verify`.")
     emit(status, as_json, "\n".join(lines))
 
 

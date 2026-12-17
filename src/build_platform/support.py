@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from ruamel.yaml import YAML
 
 from build_platform import ledger
+from build_platform.locking import file_lock
 from build_platform.paths import state_dir
 from build_platform.schemas import SupportSLA
 
@@ -166,7 +167,7 @@ def is_initialised(project_root: Path) -> bool:
 
 
 def _lock(project_root: Path) -> filelock.FileLock:
-    return filelock.FileLock(str(support_dir(project_root) / ".support.lock"))
+    return file_lock(support_dir(project_root) / ".support.lock")
 
 
 def _atomic_write(path: Path, text: str) -> None:

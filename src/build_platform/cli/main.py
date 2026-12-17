@@ -6,6 +6,7 @@ this group exists so skills and people can type ``bbp dispatch --wp WP-0001``.
 import click
 
 from build_platform import __version__
+from build_platform.locking import LockTimeoutError
 from build_platform.cli.complete import complete_cmd
 from build_platform.cli.dashboard import dashboard_cmd
 from build_platform.cli.decision import decision_cmd
@@ -24,7 +25,17 @@ from build_platform.cli.submit import submit_cmd
 from build_platform.cli.transition import transition_cmd
 
 
-@click.group(context_settings={"help_option_names": ["-h", "--help"]})
+class _BbpGroup(click.Group):
+    """Show a stuck lock as a plain error (no traceback) and exit 1."""
+
+    def invoke(self, ctx):
+        try:
+            return super().invoke(ctx)
+        except LockTimeoutError as exc:
+            raise click.ClickException(str(exc)) from None
+
+
+@click.group(cls=_BbpGroup, context_settings={"help_option_names": ["-h", "--help"]})
 @click.version_option(__version__, prog_name="bbp")
 def cli():
     """BRAINS Build Platform: governed, agent-run delivery and support."""

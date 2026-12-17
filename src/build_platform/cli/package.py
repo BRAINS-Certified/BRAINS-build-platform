@@ -22,8 +22,7 @@ from build_platform.state import (
     load_config,
     load_deliverables,
     load_work_packages,
-    load_workstreams,
-    save_workstreams,
+    declare_workstream,
 )
 
 _FILE_KEYS = {"key", "title", "workstream", "deliverable", "tier", "executor", "spec", "files",
@@ -110,14 +109,10 @@ def build_partial(root_path: Path, f: dict, *, known_ids: set[str]) -> tuple[dic
 def ensure_workstream(root_path: Path, workstream: str, executor: str) -> str | None:
     """Declare a workstream the first time a package uses it, so it shows on the
     dashboard. Returns a note if one was added."""
-    current = load_workstreams(root_path)
-    if any(w.id == workstream for w in current):
-        return None
-    current.append(Workstream(id=workstream, owner_persona=executor,
-                              review_persona="build-dev-orchestrator",
-                              description=f"{workstream} (added when first used)"))
-    save_workstreams(root_path, current)
-    return f"Workstream '{workstream}' was not declared; added it."
+    added = declare_workstream(root_path, Workstream(
+        id=workstream, owner_persona=executor, review_persona="build-dev-orchestrator",
+        description=f"{workstream} (added when first used)"))
+    return f"Workstream '{workstream}' was not declared; added it." if added else None
 
 
 def _fail(msg: str, as_json: bool, **extra) -> None:
